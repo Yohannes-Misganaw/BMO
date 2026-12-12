@@ -23,6 +23,8 @@ export function QuickAdd({ categories, onCreated }: { categories: Category[]; on
     categoryId: defaultCategoryId(),
     tags: [],
     description: null,
+    recurrence: null,
+    subtasks: [],
   });
 
   async function interpret(event: React.FormEvent) {
@@ -47,6 +49,8 @@ export function QuickAdd({ categories, onCreated }: { categories: Category[]; on
           categoryId: suggestion.categoryId,
           tags: suggestion.tags,
           description: suggestion.description,
+          recurrence: null,
+          subtasks: [],
         },
       });
     } catch (err) {
@@ -71,6 +75,8 @@ export function QuickAdd({ categories, onCreated }: { categories: Category[]; on
         importance: draft.importance,
         categoryId: draft.categoryId || undefined,
         tags: draft.tags,
+        recurrence: draft.recurrence ?? undefined,
+        subtasks: draft.subtasks,
       }),
     });
     setEditor(null);

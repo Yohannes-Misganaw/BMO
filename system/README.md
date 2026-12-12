@@ -54,7 +54,9 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 | `GET /auth/me`, `POST /auth/logout` | Current user, end session | FR-102 |
 | `GET /auth/sessions`, `DELETE /auth/sessions[/:id]` | List / revoke sessions | FR-106 |
 | `GET/POST /tasks`, `GET/PATCH/DELETE /tasks/:id` | Task CRUD, views, filters, search, sort | FR-108–FR-112, FR-126–FR-128 |
-| `POST /tasks/:id/duplicate` | Duplicate a task | FR-113 |
+| `POST /tasks/:id/duplicate` | Duplicate a task (steps reset; a repeating task starts its own series) | FR-113 |
+| `POST /tasks/:id/subtasks`, `PATCH/DELETE /tasks/:id/subtasks/:subtaskId` | Add, rename, complete, delete steps (max 100) | FR-115 |
+| `PUT /tasks/:id/subtasks/order` | Reorder steps; body `{ "ids": [...] }` must list every step once | FR-115 |
 | `GET/POST/PATCH/DELETE /categories` | Default + custom categories | FR-124 |
 | `GET /tags?prefix=` | Tag autocomplete | FR-125 |
 | `POST /ai/parse` | Natural-language → task suggestion, quota-limited | FR-107, FR-116–FR-118, NFR-218 |
@@ -64,3 +66,16 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 
 `PATCH /tasks/:id` with `priorityScore: <0-100>` pins a manual priority; `priorityScore: null` clears the
 override and recomputes (FR-123).
+
+### Recurring tasks (FR-114)
+
+Send `recurrence: { "unit": "day" | "week" | "month", "interval": 1-365 }` on create or update; `null` stops
+repeating. A repeating task needs a due date. Completing one (`PATCH { "isCompleted": true }`) returns
+`{ task, nextOccurrence }`: the next occurrence keeps title, category, tags, importance and estimate, and its
+steps start unchecked.
+
+- Dates are computed in the user's time zone from the series anchor, so a 09:00 task stays at 09:00 across
+  daylight-saving changes and "monthly on the 31st" gives Feb 28 then Mar 31 rather than drifting.
+- Completing an overdue occurrence schedules the first occurrence after now instead of another overdue one.
+- Reopening and completing again does not create a second occurrence.
+- Moving the due date re-anchors the series at the new date.

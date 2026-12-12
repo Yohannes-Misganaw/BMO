@@ -1,3 +1,5 @@
+import type { Recurrence } from "./types";
+
 const dateTime = new Intl.DateTimeFormat(undefined, {
   weekday: "short",
   month: "short",
@@ -36,4 +38,12 @@ export function toLocalInputValue(iso: string | null): string {
 
 export function fromLocalInputValue(value: string): string | null {
   return value ? new Date(value).toISOString() : null;
+}
+
+const UNIT_WORDS = { day: ["Daily", "days"], week: ["Weekly", "weeks"], month: ["Monthly", "months"] } as const;
+
+export function recurrenceLabel(rule: Recurrence | null): string | null {
+  if (!rule) return null;
+  const [single, plural] = UNIT_WORDS[rule.unit];
+  return rule.interval === 1 ? single : `Every ${rule.interval} ${plural}`;
 }

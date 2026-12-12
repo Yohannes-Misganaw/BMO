@@ -3,10 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QuickAdd } from "@/components/quick-add";
-import { TaskItem } from "@/components/task-item";
+import { type SubtaskActions, TaskItem } from "@/components/task-item";
 import { api } from "@/lib/api";
+import { formatDue } from "@/lib/format";
 import { useAuth } from "@/lib/auth-context";
-import type { Category, Task, TaskView } from "@/lib/types";
+import type { Category, Subtask, Task, TaskView } from "@/lib/types";
 
 const VIEWS: { id: TaskView; label: string }[] = [
   { id: "today", label: "Today" },
@@ -40,6 +41,7 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Task | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const deleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestId = useRef(0);
 
@@ -88,6 +90,39 @@ export default function Dashboard() {
     if (deleteTimer.current) clearTimeout(deleteTimer.current);
   }, []);
 
+  useEffect(() => {
+    if (!notice) return;
+    const handle = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(handle);
+  }, [notice]);
+
+  const replaceTask = (updated: Task) => setTasks((list) => list.map((t) => (t.id === updated.id ? updated : t)));
+
+  async function stepRequest(task: Task, path: string, method: string, body?: unknown) {
+    try {
+      const res = await api<{ task: Task }>(`/api/tasks/${task.id}/subtasks${path}`, {
+        method,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      replaceTask(res.task);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  const steps: SubtaskActions = {
+    add: (task, title) => stepRequest(task, "", "POST", { title }),
+    toggle: (task, step: Subtask) => stepRequest(task, `/${step.id}`, "PATCH", { isCompleted: !step.isCompleted }),
+    remove: (task, step: Subtask) => stepRequest(task, `/${step.id}`, "DELETE"),
+    moveUp: (task, step: Subtask) => {
+      const ids = task.subtasks.map((s) => s.id);
+      const index = ids.indexOf(step.id);
+      if (index <= 0) return Promise.resolve();
+      [ids[index - 1], ids[index]] = [ids[index]!, ids[index - 1]!];
+      return stepRequest(task, "/order", "PUT", { ids });
+    },
+  };
+
   function requestDelete(task: Task) {
     if (deleteTimer.current && pendingDelete) {
       clearTimeout(deleteTimer.current);
@@ -112,10 +147,11 @@ export default function Dashboard() {
   async function toggle(task: Task) {
     setTasks((list) => list.map((t) => (t.id === task.id ? { ...t, isCompleted: !t.isCompleted } : t)));
     try {
-      await api(`/api/tasks/${task.id}`, {
+      const res = await api<{ task: Task; nextOccurrence: Task | null }>(`/api/tasks/${task.id}`, {
         method: "PATCH",
         body: JSON.stringify({ isCompleted: !task.isCompleted }),
       });
+      if (res.nextOccurrence) setNotice(`Next “${res.nextOccurrence.title}”: ${formatDue(res.nextOccurrence.dueAt)}`);
     } catch (err) {
       setError((err as Error).message);
     }
@@ -194,12 +230,21 @@ export default function Dashboard() {
           ) : (
             <ul className="divide-y divide-slate-100">
               {tasks.map((task) => (
-                <TaskItem key={task.id} task={task} onToggle={toggle} onDelete={requestDelete} />
+                <TaskItem key={task.id} task={task} onToggle={toggle} onDelete={requestDelete} steps={steps} />
               ))}
             </ul>
           )}
         </section>
       </main>
+
+      {notice && !pendingDelete && (
+        <div
+          role="status"
+          className="fixed inset-x-0 bottom-6 mx-auto w-fit max-w-[90vw] truncate rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+        >
+          {notice}
+        </div>
+      )}
 
       {pendingDelete && (
         <div
