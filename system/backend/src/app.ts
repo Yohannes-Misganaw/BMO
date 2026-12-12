@@ -1,0 +1,44 @@
+import cors from "cors";
+import express, { type Express } from "express";
+import helmet from "helmet";
+import type { Config } from "./config.js";
+import type { Db } from "./db/pool.js";
+import { createAuthMiddleware } from "./middleware/auth.js";
+import { errorHandler, notFoundHandler } from "./middleware/errors.js";
+import type { AiClient } from "./modules/ai/client.js";
+import { aiRoutes } from "./modules/ai/routes.js";
+import { authRoutes } from "./modules/auth/routes.js";
+import { AuthService } from "./modules/auth/service.js";
+import { categoryRoutes } from "./modules/categories/routes.js";
+import { tagRoutes, taskRoutes } from "./modules/tasks/routes.js";
+import { TaskService } from "./modules/tasks/service.js";
+
+export type AppDeps = { config: Config; db: Db; ai: AiClient };
+
+export function createApp({ config, db, ai }: AppDeps): Express {
+  const app = express();
+  app.disable("x-powered-by");
+  app.set("trust proxy", 1);
+  app.use(helmet());
+  app.use(cors({ origin: config.CORS_ORIGINS.split(",").map((o) => o.trim()) }));
+  app.use(express.json({ limit: "1mb" }));
+
+  const requireAuth = createAuthMiddleware(db, config.JWT_SECRET);
+  const authService = new AuthService(db, config);
+  const taskService = new TaskService(db, ai);
+
+  app.get("/health", async (_req, res) => {
+    await db.query("SELECT 1");
+    res.json({ status: "ok" });
+  });
+
+  app.use("/api/auth", authRoutes(authService, requireAuth));
+  app.use("/api/tasks", requireAuth, taskRoutes(taskService));
+  app.use("/api/tags", requireAuth, tagRoutes(taskService));
+  app.use("/api/categories", requireAuth, categoryRoutes(db));
+  app.use("/api/ai", requireAuth, aiRoutes(db, ai, taskService, config.AI_DAILY_QUOTA));
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}

@@ -1,0 +1,66 @@
+import request from "supertest";
+import type { Express } from "express";
+import { createApp } from "../src/app.js";
+import { loadConfig } from "../src/config.js";
+import { runMigrations } from "../src/db/migrator.js";
+import { createPool, type Db } from "../src/db/pool.js";
+import { type AiClient, AiUnavailableError, type ParsedTask } from "../src/modules/ai/client.js";
+
+export class FakeAiClient implements AiClient {
+  available = true;
+  parsed: ParsedTask = {
+    title: "Submit data structures assignment",
+    description: null,
+    dueAt: "2030-01-04T14:00:00.000Z",
+    estimatedMinutes: 180,
+    category: "Academic",
+    importance: 4,
+    tags: ["dsa"],
+    source: "rules",
+  };
+  priorityCalls = 0;
+
+  async parse(): Promise<ParsedTask> {
+    if (!this.available) throw new AiUnavailableError("down");
+    return this.parsed;
+  }
+
+  async scorePriority(): Promise<number> {
+    this.priorityCalls += 1;
+    if (!this.available) throw new AiUnavailableError("down");
+    return 77;
+  }
+}
+
+export type TestContext = { app: Express; db: Db; ai: FakeAiClient };
+
+export async function setup(): Promise<TestContext> {
+  const config = loadConfig();
+  const db = createPool(config.DATABASE_URL);
+  await runMigrations(db);
+  const ai = new FakeAiClient();
+  return { app: createApp({ config, db, ai }), db, ai };
+}
+
+export async function resetDb(db: Db): Promise<void> {
+  await db.query("TRUNCATE users CASCADE");
+}
+
+let counter = 0;
+
+export async function registerUser(app: Express, overrides: Record<string, unknown> = {}) {
+  counter += 1;
+  const body = {
+    email: `user${counter}@example.com`,
+    username: `user${counter}`,
+    password: "secret123",
+    ...overrides,
+  };
+  const res = await request(app).post("/api/auth/register").send(body).expect(201);
+  return {
+    ...body,
+    accessToken: res.body.accessToken as string,
+    refreshToken: res.body.refreshToken as string,
+    userId: res.body.user.id as string,
+  };
+}

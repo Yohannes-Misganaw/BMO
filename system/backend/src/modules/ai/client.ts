@@ -1,0 +1,91 @@
+export type ParseRequest = { text: string; now: string; timezone: string; categories: string[] };
+
+export type ParsedTask = {
+  title: string;
+  description: string | null;
+  dueAt: string | null;
+  estimatedMinutes: number | null;
+  category: string;
+  importance: number;
+  tags: string[];
+  source: "openai" | "rules";
+};
+
+export type PriorityRequest = {
+  importance: number;
+  dueAt: string | null;
+  estimatedMinutes: number | null;
+  category: string;
+  now: string;
+  categoryCompletionRate: number | null;
+};
+
+export interface AiClient {
+  parse(input: ParseRequest): Promise<ParsedTask>;
+  scorePriority(input: PriorityRequest): Promise<number>;
+}
+
+export class AiUnavailableError extends Error {}
+
+type WireParsed = {
+  title: string;
+  description: string | null;
+  due_at: string | null;
+  estimated_minutes: number | null;
+  category: string;
+  importance: number;
+  tags: string[];
+  source: "openai" | "rules";
+};
+
+export class HttpAiClient implements AiClient {
+  constructor(
+    private readonly baseUrl: string,
+    private readonly token: string,
+    private readonly timeoutMs: number,
+  ) {}
+
+  async parse(input: ParseRequest): Promise<ParsedTask> {
+    const body = await this.post<WireParsed>("/v1/parse", input);
+    return {
+      title: body.title,
+      description: body.description,
+      dueAt: body.due_at,
+      estimatedMinutes: body.estimated_minutes,
+      category: body.category,
+      importance: body.importance,
+      tags: body.tags,
+      source: body.source,
+    };
+  }
+
+  async scorePriority(input: PriorityRequest): Promise<number> {
+    const body = await this.post<{ score: number }>("/v1/priority", {
+      importance: input.importance,
+      due_at: input.dueAt,
+      estimated_minutes: input.estimatedMinutes,
+      category: input.category,
+      now: input.now,
+      category_completion_rate: input.categoryCompletionRate,
+    });
+    return body.score;
+  }
+
+  private async post<T>(path: string, payload: unknown): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(new URL(path, this.baseUrl), {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-internal-token": this.token },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (error) {
+      throw new AiUnavailableError(`AI service unreachable: ${(error as Error).message}`);
+    }
+    if (!response.ok) {
+      throw new AiUnavailableError(`AI service responded with ${response.status}`);
+    }
+    return (await response.json()) as T;
+  }
+}

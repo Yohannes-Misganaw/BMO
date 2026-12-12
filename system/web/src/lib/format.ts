@@ -1,0 +1,39 @@
+const dateTime = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+export function formatDue(iso: string | null): string | null {
+  return iso ? dateTime.format(new Date(iso)) : null;
+}
+
+export function isOverdue(iso: string | null, completed: boolean): boolean {
+  return !completed && iso !== null && new Date(iso).getTime() < Date.now();
+}
+
+export function formatMinutes(minutes: number | null): string | null {
+  if (!minutes) return null;
+  if (minutes < 60) return `${minutes} min`;
+  const hours = minutes / 60;
+  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
+}
+
+export function priorityLevel(score: number): { label: string; className: string } {
+  if (score >= 70) return { label: "High", className: "bg-rose-100 text-rose-800" };
+  if (score >= 40) return { label: "Medium", className: "bg-amber-100 text-amber-800" };
+  return { label: "Low", className: "bg-slate-100 text-slate-700" };
+}
+
+export function toLocalInputValue(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function fromLocalInputValue(value: string): string | null {
+  return value ? new Date(value).toISOString() : null;
+}

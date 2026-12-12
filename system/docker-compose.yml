@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-taps}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taps_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-taps}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - taps-pgdata:/var/lib/postgresql/data
+      - ./db/init-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-taps} -d ${POSTGRES_DB:-taps}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ai-service:
+    build: ./ai-service
+    environment:
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-dev-ai-token}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    ports:
+      - "127.0.0.1:8100:8100"
+    profiles: ["full"]
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-taps}:${POSTGRES_PASSWORD:-taps_dev_password}@db:5432/${POSTGRES_DB:-taps}
+      JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-me-please-32chars}
+      AI_SERVICE_URL: http://ai-service:8100
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-dev-ai-token}
+      AI_DAILY_QUOTA: ${AI_DAILY_QUOTA:-100}
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "127.0.0.1:4000:4000"
+    profiles: ["full"]
+
+volumes:
+  taps-pgdata:
