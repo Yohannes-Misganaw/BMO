@@ -2,11 +2,17 @@ import { Router } from "express";
 import { z } from "zod";
 import { getAuth } from "../../middleware/auth.js";
 import { parseWith } from "../../lib/validate.js";
+import { RECURRENCE_UNITS } from "./recurrence.js";
 import type { TaskService } from "./service.js";
+import { MAX_SUBTASKS, type SubtaskService } from "./subtasks.js";
 
 const isoDate = z.coerce.date();
 const tagsSchema = z.array(z.string().trim().min(1).max(50)).max(20);
 const score = z.number().min(0).max(100);
+const subtaskTitle = z.string().trim().min(1).max(200);
+const recurrenceSchema = z
+  .object({ unit: z.enum(RECURRENCE_UNITS), interval: z.number().int().min(1).max(365) })
+  .nullable();
 
 const createSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -17,9 +23,12 @@ const createSchema = z.object({
   categoryId: z.string().uuid().optional(),
   priorityScore: score.optional(),
   tags: tagsSchema.optional(),
+  recurrence: recurrenceSchema.optional(),
+  subtasks: z.array(subtaskTitle).max(MAX_SUBTASKS).optional(),
 });
 
 const updateSchema = createSchema
+  .omit({ subtasks: true })
   .partial()
   .extend({
     priorityScore: score.nullable().optional(),
@@ -46,7 +55,11 @@ const listSchema = z.object({
 
 const idSchema = z.string().uuid();
 
-export function taskRoutes(service: TaskService): Router {
+const subtaskUpdateSchema = z
+  .object({ title: subtaskTitle.optional(), isCompleted: z.boolean().optional() })
+  .refine((v) => v.title !== undefined || v.isCompleted !== undefined, "Provide a title or completion state");
+
+export function taskRoutes(service: TaskService, subtasks: SubtaskService): Router {
   const router = Router();
 
   router.get("/", async (req, res) => {
@@ -67,7 +80,8 @@ export function taskRoutes(service: TaskService): Router {
   router.patch("/:taskId", async (req, res) => {
     const body = parseWith(updateSchema, req.body);
     const taskId = parseWith(idSchema, req.params.taskId);
-    res.json({ task: await service.update(getAuth(res).userId, taskId, body) });
+    const auth = getAuth(res);
+    res.json(await service.update(auth.userId, taskId, auth.timezone, body));
   });
 
   router.delete("/:taskId", async (req, res) => {
@@ -78,6 +92,39 @@ export function taskRoutes(service: TaskService): Router {
   router.post("/:taskId/duplicate", async (req, res) => {
     const taskId = parseWith(idSchema, req.params.taskId);
     res.status(201).json({ task: await service.duplicate(getAuth(res).userId, taskId) });
+  });
+
+  router.post("/:taskId/subtasks", async (req, res) => {
+    const taskId = parseWith(idSchema, req.params.taskId);
+    const { title } = parseWith(z.object({ title: subtaskTitle }), req.body);
+    const userId = getAuth(res).userId;
+    await subtasks.add(userId, taskId, title);
+    res.status(201).json({ task: await service.get(userId, taskId) });
+  });
+
+  router.put("/:taskId/subtasks/order", async (req, res) => {
+    const taskId = parseWith(idSchema, req.params.taskId);
+    const { ids } = parseWith(z.object({ ids: z.array(idSchema).max(MAX_SUBTASKS) }), req.body);
+    const userId = getAuth(res).userId;
+    await subtasks.reorder(userId, taskId, ids);
+    res.json({ task: await service.get(userId, taskId) });
+  });
+
+  router.patch("/:taskId/subtasks/:subtaskId", async (req, res) => {
+    const taskId = parseWith(idSchema, req.params.taskId);
+    const subtaskId = parseWith(idSchema, req.params.subtaskId);
+    const body = parseWith(subtaskUpdateSchema, req.body);
+    const userId = getAuth(res).userId;
+    await subtasks.update(userId, taskId, subtaskId, body);
+    res.json({ task: await service.get(userId, taskId) });
+  });
+
+  router.delete("/:taskId/subtasks/:subtaskId", async (req, res) => {
+    const taskId = parseWith(idSchema, req.params.taskId);
+    const subtaskId = parseWith(idSchema, req.params.subtaskId);
+    const userId = getAuth(res).userId;
+    await subtasks.remove(userId, taskId, subtaskId);
+    res.json({ task: await service.get(userId, taskId) });
   });
 
   return router;

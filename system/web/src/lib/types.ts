@@ -23,9 +23,18 @@ export type Task = {
   isCompleted: boolean;
   completedAt: string | null;
   tags: string[];
+  recurrence: Recurrence | null;
+  seriesId: string | null;
+  occurrenceIndex: number;
+  subtasks: Subtask[];
   createdAt: string;
   updatedAt: string;
 };
+
+export type RecurrenceUnit = "day" | "week" | "month";
+export type Recurrence = { unit: RecurrenceUnit; interval: number };
+
+export type Subtask = { id: string; title: string; isCompleted: boolean; completedAt: string | null; sortOrder: number };
 
 export type Category = { id: string; name: string; isDefault: boolean; taskCount: number };
 

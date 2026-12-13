@@ -12,6 +12,7 @@ import { AuthService } from "./modules/auth/service.js";
 import { categoryRoutes } from "./modules/categories/routes.js";
 import { tagRoutes, taskRoutes } from "./modules/tasks/routes.js";
 import { TaskService } from "./modules/tasks/service.js";
+import { SubtaskService } from "./modules/tasks/subtasks.js";
 
 export type AppDeps = { config: Config; db: Db; ai: AiClient };
 
@@ -33,7 +34,7 @@ export function createApp({ config, db, ai }: AppDeps): Express {
   });
 
   app.use("/api/auth", authRoutes(authService, requireAuth));
-  app.use("/api/tasks", requireAuth, taskRoutes(taskService));
+  app.use("/api/tasks", requireAuth, taskRoutes(taskService, new SubtaskService(db)));
   app.use("/api/tags", requireAuth, tagRoutes(taskService));
   app.use("/api/categories", requireAuth, categoryRoutes(db));
   app.use("/api/ai", requireAuth, aiRoutes(db, ai, taskService, config.AI_DAILY_QUOTA));
