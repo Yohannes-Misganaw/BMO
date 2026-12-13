@@ -14,7 +14,7 @@ def _date(moment: datetime, now_local: datetime) -> str:
     return f"{moment:%a}, {moment:%b} {moment.day}{year}"
 
 
-def _due_phrase(due: datetime, now_local: datetime) -> str:
+def due_phrase(due: datetime, now_local: datetime) -> str:
     days = (due.date() - now_local.date()).days
     if due.timestamp() <= now_local.timestamp():
         if days == 0:
@@ -31,7 +31,7 @@ def _due_phrase(due: datetime, now_local: datetime) -> str:
     return f"due {_date(due, now_local)} at {_clock(due)}"
 
 
-def _effort_phrase(minutes: int) -> str:
+def effort_phrase(minutes: int) -> str:
     if minutes <= 30:
         return f"a quick {minutes}-minute task"
     hours = minutes / 60
@@ -44,13 +44,13 @@ def _effort_phrase(minutes: int) -> str:
 def rule_rationale(task: RecommendTask, now_local: datetime, tz: ZoneInfo) -> str:
     clauses: list[str] = []
     if task.due_at is not None:
-        clauses.append(_due_phrase(task.due_at.astimezone(tz), now_local))
+        clauses.append(due_phrase(task.due_at.astimezone(tz), now_local))
     if task.importance == 5:
         clauses.append("marked critical")
     elif task.importance == 4:
         clauses.append("marked high importance")
     if task.estimated_minutes:
-        clauses.append(_effort_phrase(task.estimated_minutes))
+        clauses.append(effort_phrase(task.estimated_minutes))
     if not clauses:
         return "One of your highest-priority open tasks right now."
     sentence = clauses[0] if len(clauses) == 1 else ", ".join(clauses[:-1]) + " and " + clauses[-1]

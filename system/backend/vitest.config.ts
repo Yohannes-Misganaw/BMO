@@ -13,6 +13,8 @@ export default defineConfig({
       BCRYPT_ROUNDS: "4",
       AI_DAILY_QUOTA: "3",
       AI_DAILY_RECOMMENDATION_QUOTA: "3",
+      AI_DAILY_REMINDER_QUOTA: "3",
+      REMINDER_TICK_MS: "0",
     },
   },
 });

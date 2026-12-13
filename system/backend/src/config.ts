@@ -13,6 +13,8 @@ const envSchema = z.object({
   AI_SERVICE_TIMEOUT_MS: z.coerce.number().int().positive().default(8000),
   AI_DAILY_QUOTA: z.coerce.number().int().nonnegative().default(100),
   AI_DAILY_RECOMMENDATION_QUOTA: z.coerce.number().int().nonnegative().default(10),
+  AI_DAILY_REMINDER_QUOTA: z.coerce.number().int().nonnegative().default(50),
+  REMINDER_TICK_MS: z.coerce.number().int().nonnegative().default(30_000),
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
 });
 

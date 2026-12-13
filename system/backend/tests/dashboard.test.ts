@@ -148,7 +148,7 @@ describe("daily recommendation", () => {
   });
 
   it("does not exceed the quota under concurrent requests", async () => {
-    const quota = new AiQuota(ctx.db, { parse: 3, recommend: 3 });
+    const quota = new AiQuota(ctx.db, { parse: 3, recommend: 3, reminders: 3 });
     await Promise.all(Array.from({ length: 10 }, () => ctx.db.query("SELECT pg_sleep(0.05)")));
     const results = await Promise.all(Array.from({ length: 20 }, () => quota.consume(userId, "UTC", "recommend")));
     expect(results.filter(Boolean)).toHaveLength(3);
@@ -203,7 +203,7 @@ describe("daily recommendation", () => {
 describe("preferences", () => {
   it("returns defaults and validates updates", async () => {
     const res = await request(ctx.app).get("/api/preferences").set(auth()).expect(200);
-    expect(res.body.preferences).toEqual({ dailyRecommendationTime: "07:00", dailyFocusMinutes: 240 });
+    expect(res.body.preferences).toMatchObject({ dailyRecommendationTime: "07:00", dailyFocusMinutes: 240 });
     await request(ctx.app).patch("/api/preferences").set(auth()).send({ dailyRecommendationTime: "25:00" }).expect(400);
     await request(ctx.app).patch("/api/preferences").set(auth()).send({ dailyFocusMinutes: 5 }).expect(400);
     const updated = await request(ctx.app)
@@ -211,6 +211,6 @@ describe("preferences", () => {
       .set(auth())
       .send({ dailyRecommendationTime: "06:30" })
       .expect(200);
-    expect(updated.body.preferences).toEqual({ dailyRecommendationTime: "06:30", dailyFocusMinutes: 240 });
+    expect(updated.body.preferences).toMatchObject({ dailyRecommendationTime: "06:30", dailyFocusMinutes: 240 });
   });
 });

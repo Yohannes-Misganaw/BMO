@@ -14,11 +14,20 @@ import { categoryRoutes } from "./modules/categories/routes.js";
 import { preferenceRoutes } from "./modules/dashboard/preferences.js";
 import { RecommendationService } from "./modules/dashboard/recommendations.js";
 import { dashboardRoutes, recommendationRoutes } from "./modules/dashboard/routes.js";
+import { deviceRoutes, notificationRoutes, reminderRoutes } from "./modules/notifications/routes.js";
 import { tagRoutes, taskRoutes } from "./modules/tasks/routes.js";
 import { TaskService } from "./modules/tasks/service.js";
 import { SubtaskService } from "./modules/tasks/subtasks.js";
 
 export type AppDeps = { config: Config; db: Db; ai: AiClient };
+
+export function createQuota(db: Db, config: Config): AiQuota {
+  return new AiQuota(db, {
+    parse: config.AI_DAILY_QUOTA,
+    recommend: config.AI_DAILY_RECOMMENDATION_QUOTA,
+    reminders: config.AI_DAILY_REMINDER_QUOTA,
+  });
+}
 
 export function createApp({ config, db, ai }: AppDeps): Express {
   const app = express();
@@ -31,7 +40,7 @@ export function createApp({ config, db, ai }: AppDeps): Express {
   const requireAuth = createAuthMiddleware(db, config.JWT_SECRET);
   const authService = new AuthService(db, config);
   const taskService = new TaskService(db, ai);
-  const quota = new AiQuota(db, { parse: config.AI_DAILY_QUOTA, recommend: config.AI_DAILY_RECOMMENDATION_QUOTA });
+  const quota = createQuota(db, config);
   const recommendations = new RecommendationService(db, ai, quota, taskService);
 
   app.get("/health", async (_req, res) => {
@@ -47,6 +56,9 @@ export function createApp({ config, db, ai }: AppDeps): Express {
   app.use("/api/dashboard", requireAuth, dashboardRoutes(db, taskService, recommendations));
   app.use("/api/recommendations", requireAuth, recommendationRoutes(recommendations));
   app.use("/api/preferences", requireAuth, preferenceRoutes(db));
+  app.use("/api/notifications", requireAuth, notificationRoutes(db));
+  app.use("/api/reminders", requireAuth, reminderRoutes(db));
+  app.use("/api/devices", requireAuth, deviceRoutes(db));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

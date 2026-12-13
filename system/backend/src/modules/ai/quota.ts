@@ -1,6 +1,6 @@
 import { type Db, withTransaction } from "../../db/pool.js";
 
-export type AiOperation = "parse" | "recommend";
+export type AiOperation = "parse" | "recommend" | "reminders";
 
 export class AiQuota {
   constructor(

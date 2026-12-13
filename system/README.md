@@ -62,7 +62,13 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 | `POST /ai/parse` | Natural-language → task suggestion, quota-limited | FR-107, FR-116–FR-118, NFR-218 |
 | `GET /dashboard` | Counts (pending, done today, overdue, upcoming), upcoming tasks, latest daily plan | FR-132 |
 | `GET/POST /recommendations/daily` | Latest daily plan and whether a new one is due / generate one now | FR-120 |
-| `GET/PATCH /preferences` | Daily plan time (`HH:MM`, local) and focus budget in minutes (15–1440) | FR-120 |
+| `GET/PATCH /preferences` | Daily plan time and focus budget; reminder window, limits and channels | FR-120, FR-130 |
+| `POST /preferences/notifications/reset` | Reset reminder settings and category overrides to the defaults | FR-130 |
+| `PUT/DELETE /preferences/categories/:categoryId` | Per-category window, reminders per task and channels | FR-130 |
+| `GET /notifications`, `POST /notifications/read` | Delivered reminders with unread count; mark read | FR-129 |
+| `POST /notifications/:id/snooze`, `POST /notifications/:id/dismiss` | Snooze (`15m`, `1h`, `morning` or `until`) or dismiss | FR-131 |
+| `GET /reminders?taskId=` | A task's upcoming reminders | FR-119 |
+| `POST /devices`, `DELETE /devices/:token` | Register or remove a push token for the mobile/desktop app | FR-129 |
 
 `GET /tasks` query: `view=today|upcoming|overdue|all`, `categoryId`, `tag`, `completed`, `minPriority`,
 `dueFrom`, `dueTo`, `q`, `sort=priority|due|created|title`, `order=asc|desc`, `limit`, `offset`.
@@ -86,6 +92,34 @@ for each, using the OpenAI API or, without a key, rule-based wording.
 - "Upcoming" on the dashboard uses the same window as the Upcoming view: tomorrow through seven days out, in
   the user's time zone.
 - A stored plan shows each task's current state, and tasks deleted since are left out.
+
+### Reminders and notifications (FR-119, FR-129–FR-131)
+
+A scheduler in the backend runs every `REMINDER_TICK_MS` (30 s by default) and does three things:
+
+1. **Plans** reminders for open tasks due within the next 14 days that have none yet. The AI service picks the
+   times from the deadline, effort, importance and priority score, plus one sentence of advice: OpenAI chooses
+   the lead time and the advice. Without an OpenAI key the AI service uses rules: a day before, a lead time of
+   1.5× the estimate (at least an hour) before, and three days before for high-priority tasks. If the AI service
+   is down or the reminder quota is spent, the backend schedules one reminder a day before the deadline.
+   Times are moved into the delivery window, earlier if the next window would be after the deadline.
+2. **Delivers** reminders whose time has come. The message ("“Lab report” is due tomorrow at 5:00 PM." plus
+   the advice) is written at delivery, so it stays right when a reminder is deferred or snoozed. Outside the
+   delivery window a reminder moves to the next window start, and past the daily limit (every reminder delivered
+   today counts, even if dismissed) it waits until tomorrow's window.
+3. **Pushes** delivered reminders to registered devices, retrying three times with exponential backoff and
+   again on later cycles, giving up after five.
+
+- Changing a task's due date, title, category, importance, estimate or priority re-plans it (a database trigger
+  does this whichever code path changes the task). Completing it, or changing its due date, cancels its pending
+  and snoozed reminders.
+- A window can end at `24:00` to cover the whole day. Changing the
+  delivery window or reminders-per-task re-plans the affected tasks.
+- Category overrides win over the global settings for window, reminders per task and channels.
+- Channels: **in-app** is the bell and its unread badge; **browser** shows a system notification while TaPS is
+  open in a tab; **push** goes to devices registered through `/devices`. The backend has no push provider
+  configured yet (`UnconfiguredPushSender`), so push reminders are not queued until one is added with the
+  Flutter app.
 
 ### Recurring tasks (FR-114)
 

@@ -41,10 +41,34 @@ const recommendationSchema = z.object({
 
 export type Recommendation = z.infer<typeof recommendationSchema>;
 
+export type ReminderPlanRequest = {
+  now: string;
+  timezone: string;
+  task: {
+    title: string;
+    dueAt: string;
+    estimatedMinutes: number | null;
+    importance: number;
+    priorityScore: number;
+    category: string;
+  };
+  windowStart: string;
+  windowEnd: string;
+  maxReminders: number;
+};
+
+const reminderPlanSchema = z.object({
+  reminders: z.array(z.object({ at: z.string().datetime({ offset: true }), guidance: z.string().min(1).nullable() })),
+  source: z.enum(["openai", "rules"]),
+});
+
+export type ReminderPlan = z.infer<typeof reminderPlanSchema>;
+
 export interface AiClient {
   parse(input: ParseRequest): Promise<ParsedTask>;
   scorePriority(input: PriorityRequest): Promise<number>;
   recommend(input: RecommendRequest): Promise<Recommendation>;
+  planReminders(input: ReminderPlanRequest): Promise<ReminderPlan>;
 }
 
 export class AiUnavailableError extends Error {}
@@ -109,6 +133,27 @@ export class HttpAiClient implements AiClient {
     });
     const parsed = recommendationSchema.safeParse(body);
     if (!parsed.success) throw new AiUnavailableError("AI service sent a malformed recommendation");
+    return parsed.data;
+  }
+
+  async planReminders(input: ReminderPlanRequest): Promise<ReminderPlan> {
+    const body = await this.post<unknown>("/v1/reminders", {
+      now: input.now,
+      timezone: input.timezone,
+      task: {
+        title: input.task.title,
+        due_at: input.task.dueAt,
+        estimated_minutes: input.task.estimatedMinutes,
+        importance: input.task.importance,
+        priority_score: input.task.priorityScore,
+        category: input.task.category,
+      },
+      window_start: input.windowStart,
+      window_end: input.windowEnd,
+      max_reminders: input.maxReminders,
+    });
+    const parsed = reminderPlanSchema.safeParse(body);
+    if (!parsed.success) throw new AiUnavailableError("AI service sent a malformed reminder plan");
     return parsed.data;
   }
 

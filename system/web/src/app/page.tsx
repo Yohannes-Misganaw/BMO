@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppHeader } from "@/components/app-header";
 import { DashboardOverview } from "@/components/dashboard-overview";
 import { QuickAdd } from "@/components/quick-add";
 import { type SubtaskActions, TaskItem } from "@/components/task-item";
@@ -34,7 +35,7 @@ function queryFor(view: TaskView, search: string): string {
 }
 
 export default function Dashboard() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading } = useAuth();
   const router = useRouter();
   const [view, setView] = useState<TaskView>("today");
   const [search, setSearch] = useState("");
@@ -230,21 +231,7 @@ export default function Dashboard() {
 
   return (
     <div className="flex flex-1 flex-col bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-          <span className="text-sm font-semibold tracking-wide text-indigo-600">TaPS</span>
-          <div className="flex items-center gap-3 text-sm">
-            <span className="text-slate-600">{user.displayName ?? user.username}</span>
-            <button
-              type="button"
-              onClick={() => void logout().then(() => router.replace("/login"))}
-              className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-            >
-              Sign out
-            </button>
-          </div>
-        </div>
-      </header>
+      <AppHeader />
 
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">
         {!dashboard && dashboardError && (

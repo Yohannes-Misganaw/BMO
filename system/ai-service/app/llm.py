@@ -1,12 +1,21 @@
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from openai import AsyncOpenAI
 
+from .reminders import plan
 from .rules import infer_category
-from .schemas import ParsedTask, ParseRequest, RecommendItem, RecommendRequest, RecommendResponse
+from .schemas import (
+    ParsedTask,
+    ParseRequest,
+    RecommendItem,
+    RecommendRequest,
+    RecommendResponse,
+    ReminderRequest,
+    ReminderResponse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +79,36 @@ RECOMMEND_SCHEMA = {
 }
 
 MAX_RATIONALE_LENGTH = 300
+MAX_GUIDANCE_LENGTH = 200
+MAX_HOURS_BEFORE_DUE = 14 * 24
+
+REMINDER_PROMPT = """You plan reminders for one task so the user starts it in time.
+You receive the task (deadline, estimated effort in minutes, importance 1-5, priority score 0-100, category),
+the current local time, and the user's notification window. Return at most max_reminders reminders, each as
+hours_before_due (a positive number) and one short sentence of practical guidance (max 25 words) grounded only
+in the given facts, such as how much effort is left or why it matters. Leave enough lead time for the effort.
+Never mention the task title, the deadline's day or time, or say today or tomorrow; that part is added for you."""
+
+REMINDER_SCHEMA = {
+    "name": "task_reminders",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["reminders"],
+        "properties": {
+            "reminders": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["hours_before_due", "guidance"],
+                    "properties": {"hours_before_due": {"type": "number"}, "guidance": {"type": "string"}},
+                },
+            }
+        },
+    },
+}
 
 
 class OpenAIAssistant:
@@ -137,14 +176,61 @@ class OpenAIAssistant:
             raise ValueError("completion did not rank exactly the given tasks")
         return result
 
+    async def reminders(self, request: ReminderRequest) -> ReminderResponse:
+        tz = ZoneInfo(request.timezone)
+        task = request.task
+        payload = {
+            "current_local_time": request.now.astimezone(tz).strftime("%Y-%m-%dT%H:%M (%A)"),
+            "notification_window": f"{request.window_start:%H:%M}-{request.window_end:%H:%M}",
+            "max_reminders": request.max_reminders,
+            "task": {
+                "title": task.title,
+                "due_local": task.due_at.astimezone(tz).strftime("%Y-%m-%dT%H:%M (%A)"),
+                "estimated_minutes": task.estimated_minutes,
+                "importance_1_to_5": task.importance,
+                "priority_score": task.priority_score,
+                "category": task.category,
+            },
+        }
+        completion = await self._client.chat.completions.create(
+            model=self._model,
+            messages=[
+                {"role": "system", "content": REMINDER_PROMPT},
+                {"role": "user", "content": json.dumps(payload)},
+            ],
+            response_format={"type": "json_schema", "json_schema": REMINDER_SCHEMA},
+            temperature=0.2,
+        )
+        content = completion.choices[0].message.content
+        if not content:
+            raise ValueError("empty completion")
+        result = to_reminders(json.loads(content), request)
+        if result is None:
+            raise ValueError("completion did not produce usable reminders")
+        return result
 
-def shorten(text: str) -> str:
-    if len(text) <= MAX_RATIONALE_LENGTH:
+
+def shorten(text: str, limit: int = MAX_RATIONALE_LENGTH) -> str:
+    if len(text) <= limit:
         return text
-    cut = text[: MAX_RATIONALE_LENGTH - 1]
+    cut = text[: limit - 1]
     if " " in cut:
         cut = cut[: cut.rindex(" ")]
     return cut.rstrip(" ,;:.") + "…"
+
+
+def to_reminders(data: dict, request: ReminderRequest) -> ReminderResponse | None:
+    wanted: list[tuple[timedelta, str | None]] = []
+    for raw in data.get("reminders", [])[: request.max_reminders]:
+        hours = raw.get("hours_before_due")
+        guidance = " ".join(str(raw.get("guidance", "")).split())
+        if not isinstance(hours, (int, float)) or not 0 < hours <= MAX_HOURS_BEFORE_DUE or not guidance:
+            return None
+        wanted.append((timedelta(hours=hours), shorten(guidance, MAX_GUIDANCE_LENGTH)))
+    planned = plan(request, wanted) if wanted else []
+    if not planned:
+        return None
+    return ReminderResponse(reminders=planned, source="openai")
 
 
 def to_recommendation(data: dict, request: RecommendRequest) -> RecommendResponse | None:

@@ -73,4 +73,34 @@ export type DashboardData = {
   recommendationDue: boolean;
 };
 
-export type Preferences = { dailyRecommendationTime: string; dailyFocusMinutes: number };
+export type Channels = { inApp: boolean; push: boolean; browser: boolean };
+
+export type Preferences = {
+  dailyRecommendationTime: string;
+  dailyFocusMinutes: number;
+  windowStart: string;
+  windowEnd: string;
+  maxRemindersPerTask: number;
+  maxDailyReminders: number;
+  channels: Channels;
+};
+
+export type CategoryOverride = {
+  categoryId: string;
+  windowStart: string | null;
+  windowEnd: string | null;
+  maxRemindersPerTask: number | null;
+  channels: Channels | null;
+};
+
+export type AppNotification = {
+  id: string;
+  task: { id: string; title: string; dueAt: string | null; isCompleted: boolean };
+  message: string;
+  source: "openai" | "rules";
+  deliveredAt: string;
+  readAt: string | null;
+  channels: Channels;
+};
+
+export type ScheduledReminder = { id: string; scheduledAt: string; status: "scheduled" | "snoozed"; message: string };
