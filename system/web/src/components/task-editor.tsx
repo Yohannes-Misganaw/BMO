@@ -17,6 +17,12 @@ export type TaskDraft = {
 };
 
 const UNIT_LABELS: Record<RecurrenceUnit, string> = { day: "day(s)", week: "week(s)", month: "month(s)" };
+const MAX_STEPS = 100;
+const MAX_STEP_LENGTH = 200;
+
+function clampInterval(text: string): number {
+  return Math.min(365, Math.max(1, Math.round(Number(text)) || 1));
+}
 
 export function TaskEditor({
   initial,
@@ -36,6 +42,7 @@ export function TaskEditor({
   const [draft, setDraft] = useState(initial);
   const [tagText, setTagText] = useState(initial.tags.join(", "));
   const [stepsText, setStepsText] = useState(initial.subtasks.join("\n"));
+  const [intervalText, setIntervalText] = useState(String(initial.recurrence?.interval ?? 1));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,6 +52,20 @@ export function TaskEditor({
       setError("Set a due date so TaPS knows when the task repeats.");
       return;
     }
+    const subtasks = stepsText
+      .split("\n")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (subtasks.length > MAX_STEPS) {
+      setError(`A task can have at most ${MAX_STEPS} steps; you have ${subtasks.length}.`);
+      return;
+    }
+    const longStep = subtasks.findIndex((t) => t.length > MAX_STEP_LENGTH);
+    if (longStep >= 0) {
+      setError(`Step ${longStep + 1} is longer than ${MAX_STEP_LENGTH} characters. Shorten it or split it into two.`);
+      return;
+    }
+    const recurrence = draft.recurrence ? { ...draft.recurrence, interval: clampInterval(intervalText) } : null;
     setBusy(true);
     setError(null);
     try {
@@ -52,11 +73,7 @@ export function TaskEditor({
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean);
-      const subtasks = stepsText
-        .split("\n")
-        .map((t) => t.trim())
-        .filter(Boolean);
-      await onSave({ ...draft, tags, subtasks });
+      await onSave({ ...draft, recurrence, tags, subtasks });
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -149,7 +166,7 @@ export function TaskEditor({
                   recurrence:
                     e.target.value === "none"
                       ? null
-                      : { unit: e.target.value as RecurrenceUnit, interval: draft.recurrence?.interval ?? 1 },
+                      : { unit: e.target.value as RecurrenceUnit, interval: clampInterval(intervalText) },
                 })
               }
               className="rounded-lg border border-slate-300 bg-white px-3 py-2"
@@ -166,16 +183,9 @@ export function TaskEditor({
                   type="number"
                   min={1}
                   max={365}
-                  value={draft.recurrence.interval}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      recurrence: {
-                        unit: draft.recurrence!.unit,
-                        interval: Math.min(365, Math.max(1, Number(e.target.value) || 1)),
-                      },
-                    })
-                  }
+                  value={intervalText}
+                  onChange={(e) => setIntervalText(e.target.value)}
+                  onBlur={() => setIntervalText(String(clampInterval(intervalText)))}
                   className="w-20 rounded-lg border border-slate-300 bg-white px-3 py-2"
                 />
                 {UNIT_LABELS[draft.recurrence.unit]}

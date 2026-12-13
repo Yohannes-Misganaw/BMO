@@ -376,12 +376,17 @@ export class TaskService {
       }
     }
 
+    const reopening = input.isCompleted === false && current.is_completed;
+    const ruleChanged = !sameRule(requestedRule, currentRule);
+    const keepsPinnedPriority =
+      typeof input.priorityScore === "number" || (current.priority_overridden && input.priorityScore !== null);
     const upcoming =
       completing && finalRule
         ? await this.planNextOccurrence(userId, current, finalRule, timezone, {
             importance: input.importance ?? current.importance,
             estimatedMinutes: input.estimatedMinutes !== undefined ? input.estimatedMinutes : current.estimated_minutes,
             category,
+            pinnedScore: keepsPinnedPriority ? (input.priorityScore ?? Number(current.priority_score)) : null,
           })
         : null;
 
@@ -393,6 +398,17 @@ export class TaskService {
       if (input.tags !== undefined) {
         await this.replaceTags(tx, userId, taskId, input.tags);
         if (!sets.length) await tx.query("UPDATE tasks SET updated_at = now() WHERE task_id = $1", [taskId]);
+      }
+      if (current.series_id && ruleChanged) {
+        await this.applyRuleToLaterOccurrences(tx, current, requestedRule);
+      }
+      if (current.series_id && reopening) {
+        await tx.query(
+          `DELETE FROM tasks
+           WHERE user_id = $1 AND series_id = $2 AND occurrence_index > $3
+             AND NOT is_completed AND updated_at = created_at`,
+          [userId, current.series_id, current.occurrence_index],
+        );
       }
       const nextId = upcoming ? await this.insertOccurrence(tx, taskId, upcoming) : null;
       return {
@@ -467,7 +483,12 @@ export class TaskService {
     current: TaskRow,
     rule: StoredRecurrence,
     timezone: string,
-    fields: { importance: number; estimatedMinutes: number | null; category: { id: string; name: string } },
+    fields: {
+      importance: number;
+      estimatedMinutes: number | null;
+      category: { id: string; name: string };
+      pinnedScore: number | null;
+    },
   ): Promise<{ seriesId: string; index: number; dueAt: Date; priorityScore: number } | null> {
     const seriesId = current.series_id ?? current.task_id;
     const later = await this.db.query(
@@ -476,7 +497,8 @@ export class TaskService {
     );
     if (later.rowCount) return null;
     const next = await nextOccurrence(this.db, rule, timezone, current.occurrence_index + 1, new Date());
-    const priorityScore = await this.computePriority(userId, { ...fields, dueAt: next.dueAt });
+    const priorityScore =
+      fields.pinnedScore ?? (await this.computePriority(userId, { ...fields, dueAt: next.dueAt }));
     return { seriesId, index: next.index, dueAt: next.dueAt, priorityScore };
   }
 
@@ -500,6 +522,18 @@ export class TaskService {
     if (!inserted.rowCount) return null;
     await this.copyTagsAndSubtasks(q, sourceId, newId);
     return newId;
+  }
+
+  private async applyRuleToLaterOccurrences(q: Queryable, current: TaskRow, rule: Recurrence | null): Promise<void> {
+    await q.query(
+      `UPDATE tasks SET
+         recurrence_rule = CASE WHEN $3::text IS NULL THEN NULL ELSE jsonb_build_object(
+           'unit', $3::text, 'interval', $4::int,
+           'anchorAt', to_jsonb(due_at) #>> '{}', 'anchorIndex', occurrence_index) END,
+         updated_at = now()
+       WHERE series_id = $1 AND occurrence_index > $2 AND NOT is_completed`,
+      [current.series_id, current.occurrence_index, rule?.unit ?? null, rule?.interval ?? null],
+    );
   }
 
   private async copyTagsAndSubtasks(q: Queryable, sourceId: string, targetId: string): Promise<void> {

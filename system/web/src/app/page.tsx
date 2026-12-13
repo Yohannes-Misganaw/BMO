@@ -98,15 +98,18 @@ export default function Dashboard() {
 
   const replaceTask = (updated: Task) => setTasks((list) => list.map((t) => (t.id === updated.id ? updated : t)));
 
-  async function stepRequest(task: Task, path: string, method: string, body?: unknown) {
+  async function stepRequest(task: Task, path: string, method: string, body?: unknown): Promise<boolean> {
     try {
       const res = await api<{ task: Task }>(`/api/tasks/${task.id}/subtasks${path}`, {
         method,
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       replaceTask(res.task);
+      setError(null);
+      return true;
     } catch (err) {
       setError((err as Error).message);
+      return false;
     }
   }
 
@@ -117,7 +120,7 @@ export default function Dashboard() {
     moveUp: (task, step: Subtask) => {
       const ids = task.subtasks.map((s) => s.id);
       const index = ids.indexOf(step.id);
-      if (index <= 0) return Promise.resolve();
+      if (index <= 0) return Promise.resolve(false);
       [ids[index - 1], ids[index]] = [ids[index]!, ids[index - 1]!];
       return stepRequest(task, "/order", "PUT", { ids });
     },

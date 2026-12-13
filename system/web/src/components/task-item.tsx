@@ -5,10 +5,10 @@ import { formatDue, formatMinutes, isOverdue, priorityLevel, recurrenceLabel } f
 import type { Subtask, Task } from "@/lib/types";
 
 export type SubtaskActions = {
-  add: (task: Task, title: string) => Promise<void>;
-  toggle: (task: Task, subtask: Subtask) => Promise<void>;
-  remove: (task: Task, subtask: Subtask) => Promise<void>;
-  moveUp: (task: Task, subtask: Subtask) => Promise<void>;
+  add: (task: Task, title: string) => Promise<boolean>;
+  toggle: (task: Task, subtask: Subtask) => Promise<boolean>;
+  remove: (task: Task, subtask: Subtask) => Promise<boolean>;
+  moveUp: (task: Task, subtask: Subtask) => Promise<boolean>;
 };
 
 export function TaskItem({
@@ -24,6 +24,7 @@ export function TaskItem({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [newStep, setNewStep] = useState("");
+  const [stepBusy, setStepBusy] = useState(false);
   const level = priorityLevel(task.priorityScore);
   const due = formatDue(task.dueAt);
   const overdue = isOverdue(task.dueAt, task.isCompleted);
@@ -32,12 +33,21 @@ export function TaskItem({
   const doneSteps = task.subtasks.filter((s) => s.isCompleted).length;
   const totalSteps = task.subtasks.length;
 
+  async function runStep(action: () => Promise<boolean>): Promise<boolean> {
+    if (stepBusy) return false;
+    setStepBusy(true);
+    try {
+      return await action();
+    } finally {
+      setStepBusy(false);
+    }
+  }
+
   async function addStep(event: React.FormEvent) {
     event.preventDefault();
     const title = newStep.trim();
     if (!title) return;
-    await steps.add(task, title);
-    setNewStep("");
+    if (await runStep(() => steps.add(task, title))) setNewStep("");
   }
 
   return (
@@ -119,13 +129,14 @@ export function TaskItem({
 
       {expanded && (
         <div className="ml-7 mt-3">
-          <ol className="space-y-1">
+          <ol className="space-y-1" aria-busy={stepBusy}>
             {task.subtasks.map((step, index) => (
               <li key={step.id} className="group/step flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
                   checked={step.isCompleted}
-                  onChange={() => void steps.toggle(task, step)}
+                  onChange={() => void runStep(() => steps.toggle(task, step))}
+                  disabled={stepBusy}
                   aria-label={`Step "${step.title}" done`}
                   className="size-3.5 shrink-0 cursor-pointer accent-indigo-600"
                 />
@@ -135,7 +146,8 @@ export function TaskItem({
                 {index > 0 && (
                   <button
                     type="button"
-                    onClick={() => void steps.moveUp(task, step)}
+                    onClick={() => void runStep(() => steps.moveUp(task, step))}
+                    disabled={stepBusy}
                     aria-label={`Move "${step.title}" up`}
                     className="rounded px-1 text-xs text-slate-400 opacity-0 hover:text-slate-700 focus:opacity-100 group-hover/step:opacity-100"
                   >
@@ -144,7 +156,8 @@ export function TaskItem({
                 )}
                 <button
                   type="button"
-                  onClick={() => void steps.remove(task, step)}
+                  onClick={() => void runStep(() => steps.remove(task, step))}
+                  disabled={stepBusy}
                   aria-label={`Delete step "${step.title}"`}
                   className="rounded px-1 text-xs text-slate-400 opacity-0 hover:text-rose-600 focus:opacity-100 group-hover/step:opacity-100"
                 >
@@ -167,7 +180,7 @@ export function TaskItem({
             />
             <button
               type="submit"
-              disabled={!newStep.trim()}
+              disabled={stepBusy || !newStep.trim()}
               className="rounded-lg px-2.5 text-sm font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-40"
             >
               Add

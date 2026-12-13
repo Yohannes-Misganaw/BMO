@@ -110,18 +110,82 @@ describe("recurring tasks", () => {
     ]);
   });
 
-  it("does not generate a second occurrence when a task is reopened and completed again", async () => {
+  const reopen = (id: string) =>
+    request(ctx.app).patch(`/api/tasks/${id}`).set(auth()).send({ isCompleted: false }).expect(200);
+  const seriesSize = async (seriesId: string) =>
+    (await ctx.db.query("SELECT count(*)::int AS n FROM tasks WHERE series_id = $1", [seriesId])).rows[0].n;
+
+  it("removes the untouched next occurrence when a completion is undone", async () => {
     const task = await createTask({
       title: "Water plants",
       dueAt: new Date(Date.now() + DAY).toISOString(),
       recurrence: { unit: "day", interval: 3 },
     });
-    expect((await complete(task.id)).nextOccurrence).not.toBeNull();
-    await request(ctx.app).patch(`/api/tasks/${task.id}`).set(auth()).send({ isCompleted: false }).expect(200);
-    expect((await complete(task.id)).nextOccurrence).toBeNull();
+    const first = (await complete(task.id)).nextOccurrence;
+    await reopen(task.id);
+    expect(await seriesSize(task.id)).toBe(1);
+    await request(ctx.app).get(`/api/tasks/${first.id}`).set(auth()).expect(404);
 
-    const series = await ctx.db.query("SELECT count(*)::int AS n FROM tasks WHERE series_id = $1", [task.id]);
-    expect(series.rows[0].n).toBe(2);
+    const again = (await complete(task.id)).nextOccurrence;
+    expect(again.occurrenceIndex).toBe(1);
+    expect(await seriesSize(task.id)).toBe(2);
+  });
+
+  it("keeps an edited next occurrence when a completion is undone, and does not duplicate it", async () => {
+    const task = await createTask({
+      title: "Water plants",
+      dueAt: new Date(Date.now() + DAY).toISOString(),
+      recurrence: { unit: "day", interval: 3 },
+    });
+    const next = (await complete(task.id)).nextOccurrence;
+    await request(ctx.app).post(`/api/tasks/${next.id}/subtasks`).set(auth()).send({ title: "Fill can" }).expect(201);
+    await reopen(task.id);
+    await request(ctx.app).get(`/api/tasks/${next.id}`).set(auth()).expect(200);
+    expect((await complete(task.id)).nextOccurrence).toBeNull();
+    expect(await seriesSize(task.id)).toBe(2);
+  });
+
+  it("stops the whole series when repeating is turned off on an earlier occurrence", async () => {
+    const task = await createTask({
+      title: "Pay rent",
+      dueAt: new Date(Date.now() + DAY).toISOString(),
+      recurrence: { unit: "month", interval: 1 },
+    });
+    const next = (await complete(task.id)).nextOccurrence;
+    await request(ctx.app).patch(`/api/tasks/${task.id}`).set(auth()).send({ recurrence: null }).expect(200);
+    const later = (await request(ctx.app).get(`/api/tasks/${next.id}`).set(auth()).expect(200)).body.task;
+    expect(later.recurrence).toBeNull();
+    expect((await complete(next.id)).nextOccurrence).toBeNull();
+  });
+
+  it("carries a changed rule to the generated occurrence", async () => {
+    const task = await createTask({
+      title: "Review notes",
+      dueAt: new Date(Date.now() + DAY).toISOString(),
+      recurrence: { unit: "week", interval: 1 },
+    });
+    const next = (await complete(task.id)).nextOccurrence;
+    await request(ctx.app)
+      .patch(`/api/tasks/${task.id}`)
+      .set(auth())
+      .send({ recurrence: { unit: "week", interval: 2 } })
+      .expect(200);
+    const following = (await complete(next.id)).nextOccurrence;
+    expect(new Date(following.dueAt).getTime()).toBe(new Date(next.dueAt).getTime() + 14 * DAY);
+  });
+
+  it("keeps a pinned priority without asking the AI service", async () => {
+    const task = await createTask({
+      title: "Standup notes",
+      dueAt: new Date(Date.now() + DAY).toISOString(),
+      recurrence: { unit: "day", interval: 1 },
+      priorityScore: 42,
+    });
+    const calls = ctx.ai.priorityCalls;
+    const next = (await complete(task.id)).nextOccurrence;
+    expect(next.priorityScore).toBe(42);
+    expect(next.priorityOverridden).toBe(true);
+    expect(ctx.ai.priorityCalls).toBe(calls);
   });
 
   it("schedules the next occurrence in the future when an overdue task is completed", async () => {
