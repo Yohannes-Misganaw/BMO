@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export type ParseRequest = { text: string; now: string; timezone: string; categories: string[] };
 
 export type ParsedTask = {
@@ -20,9 +22,29 @@ export type PriorityRequest = {
   categoryCompletionRate: number | null;
 };
 
+export type RecommendCandidate = {
+  id: string;
+  title: string;
+  dueAt: string | null;
+  estimatedMinutes: number | null;
+  importance: number;
+  priorityScore: number;
+  category: string;
+};
+
+export type RecommendRequest = { now: string; timezone: string; tasks: RecommendCandidate[] };
+
+const recommendationSchema = z.object({
+  items: z.array(z.object({ id: z.string(), rationale: z.string() })),
+  source: z.enum(["openai", "rules"]),
+});
+
+export type Recommendation = z.infer<typeof recommendationSchema>;
+
 export interface AiClient {
   parse(input: ParseRequest): Promise<ParsedTask>;
   scorePriority(input: PriorityRequest): Promise<number>;
+  recommend(input: RecommendRequest): Promise<Recommendation>;
 }
 
 export class AiUnavailableError extends Error {}
@@ -71,6 +93,25 @@ export class HttpAiClient implements AiClient {
     return body.score;
   }
 
+  async recommend(input: RecommendRequest): Promise<Recommendation> {
+    const body = await this.post<unknown>("/v1/recommend", {
+      now: input.now,
+      timezone: input.timezone,
+      tasks: input.tasks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        due_at: t.dueAt,
+        estimated_minutes: t.estimatedMinutes,
+        importance: t.importance,
+        priority_score: t.priorityScore,
+        category: t.category,
+      })),
+    });
+    const parsed = recommendationSchema.safeParse(body);
+    if (!parsed.success) throw new AiUnavailableError("AI service sent a malformed recommendation");
+    return parsed.data;
+  }
+
   private async post<T>(path: string, payload: unknown): Promise<T> {
     let response: Response;
     try {
@@ -86,6 +127,10 @@ export class HttpAiClient implements AiClient {
     if (!response.ok) {
       throw new AiUnavailableError(`AI service responded with ${response.status}`);
     }
-    return (await response.json()) as T;
+    try {
+      return (await response.json()) as T;
+    } catch (error) {
+      throw new AiUnavailableError(`AI service sent an unreadable response: ${(error as Error).message}`);
+    }
   }
 }

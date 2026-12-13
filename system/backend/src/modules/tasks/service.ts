@@ -188,16 +188,18 @@ export class TaskService {
       return `$${params.length}`;
     };
 
-    const startOfToday = () => `(date_trunc('day', now() AT TIME ZONE ${param(timezone)}) AT TIME ZONE $${params.length})`;
+    const localMidnight = (days: number) => {
+      const tz = param(timezone);
+      return `((date_trunc('day', now() AT TIME ZONE ${tz}) + interval '${days} days') AT TIME ZONE ${tz})`;
+    };
 
     if (filters.view === "today") {
-      where.push("t.is_completed = false", `t.due_at < ${startOfToday()} + interval '1 day'`);
+      where.push("t.is_completed = false", `t.due_at < ${localMidnight(1)}`);
     } else if (filters.view === "upcoming") {
-      const start = startOfToday();
       where.push(
         "t.is_completed = false",
-        `t.due_at >= ${start} + interval '1 day'`,
-        `t.due_at < ${start} + interval '8 days'`,
+        `t.due_at >= ${localMidnight(1)}`,
+        `t.due_at < ${localMidnight(8)}`,
       );
     } else if (filters.view === "overdue") {
       where.push("t.is_completed = false", "t.due_at < now()");
@@ -250,6 +252,15 @@ export class TaskService {
       params,
     );
     return { tasks: rows.rows.map(toDto), total: Number(countResult.rows[0]?.total ?? 0) };
+  }
+
+  async getMany(userId: string, taskIds: string[]): Promise<Map<string, TaskDto>> {
+    if (!taskIds.length) return new Map();
+    const result = await this.db.query<TaskRow>(
+      `${TASK_SELECT} WHERE t.user_id = $1 AND t.task_id = ANY($2::uuid[]) ${TASK_GROUP_BY}`,
+      [userId, taskIds],
+    );
+    return new Map(result.rows.map((row) => [row.task_id, toDto(row)]));
   }
 
   async get(userId: string, taskId: string): Promise<TaskDto> {

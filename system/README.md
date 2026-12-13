@@ -60,12 +60,32 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 | `GET/POST/PATCH/DELETE /categories` | Default + custom categories | FR-124 |
 | `GET /tags?prefix=` | Tag autocomplete | FR-125 |
 | `POST /ai/parse` | Natural-language → task suggestion, quota-limited | FR-107, FR-116–FR-118, NFR-218 |
+| `GET /dashboard` | Counts (pending, done today, overdue, upcoming), upcoming tasks, latest daily plan | FR-132 |
+| `GET/POST /recommendations/daily` | Latest daily plan and whether a new one is due / generate one now | FR-120 |
+| `GET/PATCH /preferences` | Daily plan time (`HH:MM`, local) and focus budget in minutes (15–1440) | FR-120 |
 
 `GET /tasks` query: `view=today|upcoming|overdue|all`, `categoryId`, `tag`, `completed`, `minPriority`,
 `dueFrom`, `dueTo`, `q`, `sort=priority|due|created|title`, `order=asc|desc`, `limit`, `offset`.
 
 `PATCH /tasks/:id` with `priorityScore: <0-100>` pins a manual priority; `priorityScore: null` clears the
 override and recomputes (FR-123).
+
+### Daily recommendation (FR-120)
+
+The plan picks up to five open tasks due within seven days (overdue included), ranked by priority score then
+due date, that fit the user's focus budget. A task with no estimate counts as 30 minutes, and the top task is
+always included even if it alone exceeds the budget. The AI service orders them and writes a one-line reason
+for each, using the OpenAI API or, without a key, rule-based wording.
+
+- A new plan is due once the user's daily plan time has passed since the last one; the web client generates
+  it when the dashboard opens, and **Refresh** generates one on demand.
+- Plans draw on their own daily quota (`AI_DAILY_RECOMMENDATION_QUOTA`), separate from natural-language
+  entry. Every plan the AI service answers counts, including rule-based ones when no OpenAI key is set or
+  OpenAI fails. If the AI service is down, answers badly, or the quota is spent, the plan falls back to
+  priority order without reasons and says why; failed calls are not counted.
+- "Upcoming" on the dashboard uses the same window as the Upcoming view: tomorrow through seven days out, in
+  the user's time zone.
+- A stored plan shows each task's current state, and tasks deleted since are left out.
 
 ### Recurring tasks (FR-114)
 

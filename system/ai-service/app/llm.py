@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from openai import AsyncOpenAI
 
 from .rules import infer_category
-from .schemas import ParsedTask, ParseRequest
+from .schemas import ParsedTask, ParseRequest, RecommendItem, RecommendRequest, RecommendResponse
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,37 @@ RESPONSE_SCHEMA = {
 }
 
 
-class OpenAIParser:
+RECOMMEND_PROMPT = """You help a student or professional decide what to focus on today.
+You receive up to 20 candidate tasks already filtered to those due soon, with priority scores (0-100).
+Order them from most to least worth doing today and write exactly one sentence (max 25 words) per task
+explaining why, grounded only in the given facts: deadline, importance, estimated effort, category.
+Use the same task ids you were given, each exactly once. Do not invent details."""
+
+RECOMMEND_SCHEMA = {
+    "name": "daily_focus",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["items"],
+        "properties": {
+            "items": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["id", "rationale"],
+                    "properties": {"id": {"type": "string"}, "rationale": {"type": "string"}},
+                },
+            }
+        },
+    },
+}
+
+MAX_RATIONALE_LENGTH = 300
+
+
+class OpenAIAssistant:
     def __init__(self, api_key: str, model: str, timeout_seconds: float) -> None:
         self._client = AsyncOpenAI(api_key=api_key, timeout=timeout_seconds, max_retries=1)
         self._model = model
@@ -71,6 +101,64 @@ class OpenAIParser:
         if not content:
             raise ValueError("empty completion")
         return to_parsed_task(json.loads(content), request, tz)
+
+    async def recommend(self, request: RecommendRequest) -> RecommendResponse:
+        tz = ZoneInfo(request.timezone)
+        now_local = request.now.astimezone(tz)
+        payload = {
+            "current_local_time": now_local.strftime("%Y-%m-%dT%H:%M (%A)"),
+            "tasks": [
+                {
+                    "id": t.id,
+                    "title": t.title,
+                    "due_local": t.due_at.astimezone(tz).strftime("%Y-%m-%dT%H:%M (%A)") if t.due_at else None,
+                    "estimated_minutes": t.estimated_minutes,
+                    "importance_1_to_5": t.importance,
+                    "priority_score": t.priority_score,
+                    "category": t.category,
+                }
+                for t in request.tasks
+            ],
+        }
+        completion = await self._client.chat.completions.create(
+            model=self._model,
+            messages=[
+                {"role": "system", "content": RECOMMEND_PROMPT},
+                {"role": "user", "content": json.dumps(payload)},
+            ],
+            response_format={"type": "json_schema", "json_schema": RECOMMEND_SCHEMA},
+            temperature=0.2,
+        )
+        content = completion.choices[0].message.content
+        if not content:
+            raise ValueError("empty completion")
+        result = to_recommendation(json.loads(content), request)
+        if result is None:
+            raise ValueError("completion did not rank exactly the given tasks")
+        return result
+
+
+def shorten(text: str) -> str:
+    if len(text) <= MAX_RATIONALE_LENGTH:
+        return text
+    cut = text[: MAX_RATIONALE_LENGTH - 1]
+    if " " in cut:
+        cut = cut[: cut.rindex(" ")]
+    return cut.rstrip(" ,;:.") + "…"
+
+
+def to_recommendation(data: dict, request: RecommendRequest) -> RecommendResponse | None:
+    expected = {t.id for t in request.tasks}
+    items: list[RecommendItem] = []
+    for raw in data.get("items", []):
+        task_id = raw.get("id")
+        rationale = " ".join(str(raw.get("rationale", "")).split())
+        if task_id not in expected or not rationale or any(i.id == task_id for i in items):
+            return None
+        items.append(RecommendItem(id=task_id, rationale=shorten(rationale)))
+    if len(items) != len(expected):
+        return None
+    return RecommendResponse(items=items, source="openai")
 
 
 def to_parsed_task(data: dict, request: ParseRequest, tz: ZoneInfo) -> ParsedTask:

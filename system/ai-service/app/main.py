@@ -5,10 +5,18 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Header, HTTPException
 
 from .config import Settings, get_settings
-from .llm import OpenAIParser
+from .llm import OpenAIAssistant
 from .priority import priority_score
+from .recommend import recommend_with_rules
 from .rules import parse_with_rules
-from .schemas import ParsedTask, ParseRequest, PriorityRequest, PriorityResponse
+from .schemas import (
+    ParsedTask,
+    ParseRequest,
+    PriorityRequest,
+    PriorityResponse,
+    RecommendRequest,
+    RecommendResponse,
+)
 
 logger = logging.getLogger("taps.ai")
 
@@ -23,18 +31,18 @@ def require_internal_token(
         raise HTTPException(status_code=401, detail="invalid internal token")
 
 
-_parser_cache: dict[tuple[str, str], OpenAIParser] = {}
+_assistant_cache: dict[tuple[str, str], OpenAIAssistant] = {}
 
 
-def get_llm_parser(settings: Annotated[Settings, Depends(get_settings)]) -> OpenAIParser | None:
+def get_llm(settings: Annotated[Settings, Depends(get_settings)]) -> OpenAIAssistant | None:
     if not settings.openai_api_key:
         return None
     key = (settings.openai_api_key, settings.openai_model)
-    if key not in _parser_cache:
-        _parser_cache[key] = OpenAIParser(
+    if key not in _assistant_cache:
+        _assistant_cache[key] = OpenAIAssistant(
             settings.openai_api_key, settings.openai_model, settings.openai_timeout_seconds
         )
-    return _parser_cache[key]
+    return _assistant_cache[key]
 
 
 @app.get("/health")
@@ -45,7 +53,7 @@ def health(settings: Annotated[Settings, Depends(get_settings)]) -> dict:
 @app.post("/v1/parse", response_model=ParsedTask, dependencies=[Depends(require_internal_token)])
 async def parse(
     request: ParseRequest,
-    llm: Annotated[OpenAIParser | None, Depends(get_llm_parser)],
+    llm: Annotated[OpenAIAssistant | None, Depends(get_llm)],
 ) -> ParsedTask:
     if llm is not None:
         try:
@@ -53,6 +61,19 @@ async def parse(
         except Exception:
             logger.exception("LLM parse failed; using rule-based parser")
     return parse_with_rules(request)
+
+
+@app.post("/v1/recommend", response_model=RecommendResponse, dependencies=[Depends(require_internal_token)])
+async def recommend(
+    request: RecommendRequest,
+    llm: Annotated[OpenAIAssistant | None, Depends(get_llm)],
+) -> RecommendResponse:
+    if llm is not None:
+        try:
+            return await llm.recommend(request)
+        except Exception:
+            logger.exception("LLM recommendation failed; using rule-based rationales")
+    return recommend_with_rules(request)
 
 
 @app.post("/v1/priority", response_model=PriorityResponse, dependencies=[Depends(require_internal_token)])

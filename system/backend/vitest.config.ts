@@ -12,6 +12,7 @@ export default defineConfig({
       AI_SERVICE_TOKEN: "test-ai-token",
       BCRYPT_ROUNDS: "4",
       AI_DAILY_QUOTA: "3",
+      AI_DAILY_RECOMMENDATION_QUOTA: "3",
     },
   },
 });

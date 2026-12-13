@@ -6,10 +6,14 @@ import type { Db } from "./db/pool.js";
 import { createAuthMiddleware } from "./middleware/auth.js";
 import { errorHandler, notFoundHandler } from "./middleware/errors.js";
 import type { AiClient } from "./modules/ai/client.js";
+import { AiQuota } from "./modules/ai/quota.js";
 import { aiRoutes } from "./modules/ai/routes.js";
 import { authRoutes } from "./modules/auth/routes.js";
 import { AuthService } from "./modules/auth/service.js";
 import { categoryRoutes } from "./modules/categories/routes.js";
+import { preferenceRoutes } from "./modules/dashboard/preferences.js";
+import { RecommendationService } from "./modules/dashboard/recommendations.js";
+import { dashboardRoutes, recommendationRoutes } from "./modules/dashboard/routes.js";
 import { tagRoutes, taskRoutes } from "./modules/tasks/routes.js";
 import { TaskService } from "./modules/tasks/service.js";
 import { SubtaskService } from "./modules/tasks/subtasks.js";
@@ -27,6 +31,8 @@ export function createApp({ config, db, ai }: AppDeps): Express {
   const requireAuth = createAuthMiddleware(db, config.JWT_SECRET);
   const authService = new AuthService(db, config);
   const taskService = new TaskService(db, ai);
+  const quota = new AiQuota(db, { parse: config.AI_DAILY_QUOTA, recommend: config.AI_DAILY_RECOMMENDATION_QUOTA });
+  const recommendations = new RecommendationService(db, ai, quota, taskService);
 
   app.get("/health", async (_req, res) => {
     await db.query("SELECT 1");
@@ -37,7 +43,10 @@ export function createApp({ config, db, ai }: AppDeps): Express {
   app.use("/api/tasks", requireAuth, taskRoutes(taskService, new SubtaskService(db)));
   app.use("/api/tags", requireAuth, tagRoutes(taskService));
   app.use("/api/categories", requireAuth, categoryRoutes(db));
-  app.use("/api/ai", requireAuth, aiRoutes(db, ai, taskService, config.AI_DAILY_QUOTA));
+  app.use("/api/ai", requireAuth, aiRoutes(db, ai, taskService, quota));
+  app.use("/api/dashboard", requireAuth, dashboardRoutes(db, taskService, recommendations));
+  app.use("/api/recommendations", requireAuth, recommendationRoutes(recommendations));
+  app.use("/api/preferences", requireAuth, preferenceRoutes(db));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

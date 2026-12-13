@@ -5,27 +5,28 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, Field, field_validator
 
 
+def check_timezone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError(f"unknown time zone: {value}") from exc
+    return value
+
+
+def check_aware(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        raise ValueError("datetimes must include a UTC offset")
+    return value
+
+
 class ParseRequest(BaseModel):
     text: str = Field(min_length=1, max_length=500)
     now: datetime
     timezone: str = "UTC"
     categories: list[str] = Field(default_factory=lambda: ["Academic", "Personal", "Work"], min_length=1)
 
-    @field_validator("timezone")
-    @classmethod
-    def known_timezone(cls, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError(f"unknown time zone: {value}") from exc
-        return value
-
-    @field_validator("now")
-    @classmethod
-    def aware_now(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
-            raise ValueError("now must include a UTC offset")
-        return value
+    _timezone = field_validator("timezone")(check_timezone)
+    _now = field_validator("now")(check_aware)
 
 
 class ParsedTask(BaseModel):
@@ -47,13 +48,46 @@ class PriorityRequest(BaseModel):
     now: datetime
     category_completion_rate: float | None = Field(default=None, ge=0, le=1)
 
-    @field_validator("now", "due_at")
-    @classmethod
-    def aware_datetimes(cls, value: datetime | None) -> datetime | None:
-        if value is not None and value.tzinfo is None:
-            raise ValueError("datetimes must include a UTC offset")
-        return value
+    _datetimes = field_validator("now", "due_at")(check_aware)
 
 
 class PriorityResponse(BaseModel):
     score: float
+
+
+class RecommendTask(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=200)
+    due_at: datetime | None = None
+    estimated_minutes: int | None = Field(default=None, gt=0)
+    importance: int = Field(ge=1, le=5)
+    priority_score: float = Field(ge=0, le=100)
+    category: str = Field(min_length=1, max_length=50)
+
+    _due = field_validator("due_at")(check_aware)
+
+
+class RecommendRequest(BaseModel):
+    now: datetime
+    timezone: str = "UTC"
+    tasks: list[RecommendTask] = Field(min_length=1, max_length=20)
+
+    _timezone = field_validator("timezone")(check_timezone)
+    _now = field_validator("now")(check_aware)
+
+    @field_validator("tasks")
+    @classmethod
+    def unique_ids(cls, value: list[RecommendTask]) -> list[RecommendTask]:
+        if len({t.id for t in value}) != len(value):
+            raise ValueError("task ids must be unique")
+        return value
+
+
+class RecommendItem(BaseModel):
+    id: str
+    rationale: str
+
+
+class RecommendResponse(BaseModel):
+    items: list[RecommendItem]
+    source: Literal["openai", "rules"]
