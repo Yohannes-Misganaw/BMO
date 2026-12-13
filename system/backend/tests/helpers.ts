@@ -4,7 +4,13 @@ import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { runMigrations } from "../src/db/migrator.js";
 import { createPool, type Db } from "../src/db/pool.js";
-import { type AiClient, AiUnavailableError, type ParsedTask } from "../src/modules/ai/client.js";
+import {
+  type AiClient,
+  AiUnavailableError,
+  type ParsedTask,
+  type Recommendation,
+  type RecommendRequest,
+} from "../src/modules/ai/client.js";
 
 export class FakeAiClient implements AiClient {
   available = true;
@@ -19,6 +25,8 @@ export class FakeAiClient implements AiClient {
     source: "rules",
   };
   priorityCalls = 0;
+  recommendMode: "reverse" | "down" | "unknown-id" = "reverse";
+  recommendCalls = 0;
 
   async parse(): Promise<ParsedTask> {
     if (!this.available) throw new AiUnavailableError("down");
@@ -29,6 +37,14 @@ export class FakeAiClient implements AiClient {
     this.priorityCalls += 1;
     if (!this.available) throw new AiUnavailableError("down");
     return 77;
+  }
+
+  async recommend(input: RecommendRequest): Promise<Recommendation> {
+    this.recommendCalls += 1;
+    if (this.recommendMode === "down") throw new AiUnavailableError("down");
+    const items = [...input.tasks].reverse().map((t) => ({ id: t.id, rationale: `Because ${t.title}.` }));
+    if (this.recommendMode === "unknown-id") items[0] = { id: "not-a-task", rationale: "?" };
+    return { items, source: "openai" };
   }
 }
 

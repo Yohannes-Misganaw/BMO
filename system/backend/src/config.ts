@@ -12,6 +12,7 @@ const envSchema = z.object({
   AI_SERVICE_TOKEN: z.string().min(1),
   AI_SERVICE_TIMEOUT_MS: z.coerce.number().int().positive().default(8000),
   AI_DAILY_QUOTA: z.coerce.number().int().nonnegative().default(100),
+  AI_DAILY_RECOMMENDATION_QUOTA: z.coerce.number().int().nonnegative().default(10),
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
 });
 

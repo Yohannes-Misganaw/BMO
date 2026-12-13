@@ -2,12 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DashboardOverview } from "@/components/dashboard-overview";
 import { QuickAdd } from "@/components/quick-add";
 import { type SubtaskActions, TaskItem } from "@/components/task-item";
 import { api } from "@/lib/api";
 import { formatDue } from "@/lib/format";
 import { useAuth } from "@/lib/auth-context";
-import type { Category, Subtask, Task, TaskView } from "@/lib/types";
+import type { Category, DailyRecommendation, DashboardData, Subtask, Task, TaskView } from "@/lib/types";
 
 const VIEWS: { id: TaskView; label: string }[] = [
   { id: "today", label: "Today" },
@@ -44,6 +45,10 @@ export default function Dashboard() {
   const [notice, setNotice] = useState<string | null>(null);
   const deleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestId = useRef(0);
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const autoPlanTried = useRef(false);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -65,6 +70,44 @@ export default function Dashboard() {
     }
   }, [view, search]);
 
+  const generatePlan = useCallback(async () => {
+    setGenerating(true);
+    try {
+      const res = await api<{ recommendation: DailyRecommendation }>("/api/recommendations/daily", { method: "POST" });
+      setDashboard((d) => (d ? { ...d, recommendation: res.recommendation, recommendationDue: false } : d));
+      setDashboardError(null);
+    } catch (err) {
+      setDashboardError((err as Error).message);
+    } finally {
+      setGenerating(false);
+    }
+  }, []);
+
+  const loadDashboard = useCallback(async () => {
+    try {
+      const res = await api<DashboardData>("/api/dashboard");
+      setDashboard(res);
+      setDashboardError(null);
+      if (res.recommendationDue && !autoPlanTried.current) {
+        autoPlanTried.current = true;
+        await generatePlan();
+      }
+    } catch (err) {
+      setDashboardError((err as Error).message);
+    }
+  }, [generatePlan]);
+
+  const refreshAll = useCallback(() => {
+    void loadTasks();
+    void loadDashboard();
+  }, [loadTasks, loadDashboard]);
+
+  useEffect(() => {
+    if (!user) return;
+    const handle = setTimeout(() => void loadDashboard(), 0);
+    return () => clearTimeout(handle);
+  }, [user, loadDashboard]);
+
   useEffect(() => {
     if (!user) return;
     api<{ categories: Category[] }>("/api/categories")
@@ -81,10 +124,11 @@ export default function Dashboard() {
   const commitDelete = useCallback(async (task: Task) => {
     try {
       await api(`/api/tasks/${task.id}`, { method: "DELETE" });
+      void loadDashboard();
     } catch (err) {
       setError((err as Error).message);
     }
-  }, []);
+  }, [loadDashboard]);
 
   useEffect(() => () => {
     if (deleteTimer.current) clearTimeout(deleteTimer.current);
@@ -144,11 +188,24 @@ export default function Dashboard() {
     if (deleteTimer.current) clearTimeout(deleteTimer.current);
     deleteTimer.current = null;
     setPendingDelete(null);
-    void loadTasks();
+    refreshAll();
   }
 
   async function toggle(task: Task) {
     setTasks((list) => list.map((t) => (t.id === task.id ? { ...t, isCompleted: !t.isCompleted } : t)));
+    setDashboard((d) =>
+      d?.recommendation
+        ? {
+            ...d,
+            recommendation: {
+              ...d.recommendation,
+              items: d.recommendation.items.map((item) =>
+                item.task.id === task.id ? { ...item, task: { ...item.task, isCompleted: !task.isCompleted } } : item,
+              ),
+            },
+          }
+        : d,
+    );
     try {
       const res = await api<{ task: Task; nextOccurrence: Task | null }>(`/api/tasks/${task.id}`, {
         method: "PATCH",
@@ -158,7 +215,7 @@ export default function Dashboard() {
     } catch (err) {
       setError((err as Error).message);
     }
-    void loadTasks();
+    refreshAll();
   }
 
   if (loading || !user) {
@@ -168,7 +225,7 @@ export default function Dashboard() {
   return (
     <div className="flex flex-1 flex-col bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
           <span className="text-sm font-semibold tracking-wide text-indigo-600">TaPS</span>
           <div className="flex items-center gap-3 text-sm">
             <span className="text-slate-600">{user.displayName ?? user.username}</span>
@@ -183,12 +240,31 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">
+        {!dashboard && dashboardError && (
+          <p role="alert" className="mb-6 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            {dashboardError}
+          </p>
+        )}
+        {dashboard && (
+          <div className="mb-10">
+            <DashboardOverview
+              data={dashboard}
+              generating={generating}
+              error={dashboardError}
+              onRegenerate={() => void generatePlan()}
+              onToggle={toggle}
+              onSelectView={setView}
+              onPreferencesSaved={() => void loadDashboard()}
+            />
+          </div>
+        )}
+
         <h1 className="text-2xl font-semibold text-slate-900">What needs doing?</h1>
         <p className="mt-1 text-sm text-slate-500">Describe a task in your own words. TaPS works out the details.</p>
 
         <div className="mt-6">
-          <QuickAdd categories={categories} onCreated={() => void loadTasks()} />
+          <QuickAdd categories={categories} onCreated={refreshAll} />
         </div>
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3">

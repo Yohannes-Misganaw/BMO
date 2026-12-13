@@ -252,6 +252,15 @@ export class TaskService {
     return { tasks: rows.rows.map(toDto), total: Number(countResult.rows[0]?.total ?? 0) };
   }
 
+  async getMany(userId: string, taskIds: string[]): Promise<Map<string, TaskDto>> {
+    if (!taskIds.length) return new Map();
+    const result = await this.db.query<TaskRow>(
+      `${TASK_SELECT} WHERE t.user_id = $1 AND t.task_id = ANY($2::uuid[]) ${TASK_GROUP_BY}`,
+      [userId, taskIds],
+    );
+    return new Map(result.rows.map((row) => [row.task_id, toDto(row)]));
+  }
+
   async get(userId: string, taskId: string): Promise<TaskDto> {
     return toDto(await this.fetchRow(this.db, userId, taskId));
   }
