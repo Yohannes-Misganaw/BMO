@@ -188,16 +188,18 @@ export class TaskService {
       return `$${params.length}`;
     };
 
-    const startOfToday = () => `(date_trunc('day', now() AT TIME ZONE ${param(timezone)}) AT TIME ZONE $${params.length})`;
+    const localMidnight = (days: number) => {
+      const tz = param(timezone);
+      return `((date_trunc('day', now() AT TIME ZONE ${tz}) + interval '${days} days') AT TIME ZONE ${tz})`;
+    };
 
     if (filters.view === "today") {
-      where.push("t.is_completed = false", `t.due_at < ${startOfToday()} + interval '1 day'`);
+      where.push("t.is_completed = false", `t.due_at < ${localMidnight(1)}`);
     } else if (filters.view === "upcoming") {
-      const start = startOfToday();
       where.push(
         "t.is_completed = false",
-        `t.due_at >= ${start} + interval '1 day'`,
-        `t.due_at < ${start} + interval '8 days'`,
+        `t.due_at >= ${localMidnight(1)}`,
+        `t.due_at < ${localMidnight(8)}`,
       );
     } else if (filters.view === "overdue") {
       where.push("t.is_completed = false", "t.due_at < now()");

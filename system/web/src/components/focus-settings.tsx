@@ -42,7 +42,13 @@ export function FocusSettings({ onSaved, onClose }: { onSaved: () => void; onClo
   }
 
   if (!prefs) {
-    return <p className="mt-3 text-xs text-slate-500">{error ?? "Loading settings…"}</p>;
+    return error ? (
+      <p role="alert" className="mt-3 text-xs text-rose-700">
+        {error}
+      </p>
+    ) : (
+      <p className="mt-3 text-xs text-slate-500">Loading settings…</p>
+    );
   }
 
   return (

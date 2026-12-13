@@ -23,8 +23,8 @@ export function dashboardRoutes(db: Db, tasks: TaskService, recommendations: Rec
                 date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2)::int AS completed_today,
               count(*) FILTER (WHERE NOT is_completed AND due_at < now())::int AS overdue,
               count(*) FILTER (WHERE NOT is_completed
-                AND due_at >= (date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2) + interval '1 day'
-                AND due_at < (date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2) + interval '8 days')::int
+                AND due_at >= (date_trunc('day', now() AT TIME ZONE $2) + interval '1 day') AT TIME ZONE $2
+                AND due_at < (date_trunc('day', now() AT TIME ZONE $2) + interval '8 days') AT TIME ZONE $2)::int
                 AS upcoming,
               count(*)::int AS total
        FROM tasks WHERE user_id = $1`,
