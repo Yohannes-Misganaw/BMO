@@ -60,7 +60,7 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 | `GET/POST/PATCH/DELETE /categories` | Default + custom categories | FR-124 |
 | `GET /tags?prefix=` | Tag autocomplete | FR-125 |
 | `POST /ai/parse` | Natural-language → task suggestion, quota-limited | FR-107, FR-116–FR-118, NFR-218 |
-| `GET /dashboard` | Counts (pending, done today, overdue, due in 7 days), next 7 days, latest daily plan | FR-132 |
+| `GET /dashboard` | Counts (pending, done today, overdue, upcoming), upcoming tasks, latest daily plan | FR-132 |
 | `GET/POST /recommendations/daily` | Latest daily plan and whether a new one is due / generate one now | FR-120 |
 | `GET/PATCH /preferences` | Daily plan time (`HH:MM`, local) and focus budget in minutes (15–1440) | FR-120 |
 
@@ -80,8 +80,11 @@ for each, using the OpenAI API or, without a key, rule-based wording.
 - A new plan is due once the user's daily plan time has passed since the last one; the web client generates
   it when the dashboard opens, and **Refresh** generates one on demand.
 - Plans draw on their own daily quota (`AI_DAILY_RECOMMENDATION_QUOTA`), separate from natural-language
-  entry. If the AI service is down, answers badly, or the quota is spent, the plan falls back to
+  entry. Every plan the AI service answers counts, including rule-based ones when no OpenAI key is set or
+  OpenAI fails. If the AI service is down, answers badly, or the quota is spent, the plan falls back to
   priority order without reasons and says why; failed calls are not counted.
+- "Upcoming" on the dashboard uses the same window as the Upcoming view: tomorrow through seven days out, in
+  the user's time zone.
 - A stored plan shows each task's current state, and tasks deleted since are left out.
 
 ### Recurring tasks (FR-114)

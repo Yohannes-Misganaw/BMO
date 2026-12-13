@@ -82,7 +82,11 @@ export function FocusSettings({ onSaved, onClose }: { onSaved: () => void; onClo
           Save
         </button>
       </div>
-      {error && <p className="w-full text-xs text-rose-700">{error}</p>}
+      {error && (
+        <p role="alert" className="w-full text-xs text-rose-700">
+          {error}
+        </p>
+      )}
     </form>
   );
 }

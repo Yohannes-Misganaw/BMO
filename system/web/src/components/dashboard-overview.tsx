@@ -62,9 +62,9 @@ export function DashboardOverview({
     <section aria-label="Overview" className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Pending" value={data.counts.pending} onClick={() => onSelectView("all")} />
-        <Stat label="Done today" value={data.counts.completedToday} onClick={() => onSelectView("completed")} />
-        <Stat label="Overdue" value={data.counts.overdue} tone="danger" onClick={() => onSelectView("today")} />
-        <Stat label="Due in 7 days" value={data.counts.dueNext7Days} onClick={() => onSelectView("upcoming")} />
+        <Stat label="Done today" value={data.counts.completedToday} />
+        <Stat label="Overdue" value={data.counts.overdue} tone="danger" onClick={() => onSelectView("overdue")} />
+        <Stat label="Upcoming" value={data.counts.upcoming} onClick={() => onSelectView("upcoming")} />
       </div>
 
       <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
@@ -161,7 +161,7 @@ export function DashboardOverview({
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="text-sm font-semibold text-slate-900">Next 7 days</h2>
+          <h2 className="text-sm font-semibold text-slate-900">Upcoming</h2>
           {data.upcoming.length === 0 ? (
             <p className="mt-3 text-sm text-slate-500">No upcoming deadlines.</p>
           ) : (

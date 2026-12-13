@@ -53,7 +53,7 @@ export type Suggestion = {
 
 export type AuthResponse = { user: User; accessToken: string; refreshToken: string; expiresIn: number };
 
-export type TaskView = "today" | "upcoming" | "all" | "completed";
+export type TaskView = "today" | "upcoming" | "overdue" | "all" | "completed";
 
 export type DailyRecommendation = {
   id: string;
@@ -67,7 +67,7 @@ export type DailyRecommendation = {
 };
 
 export type DashboardData = {
-  counts: { pending: number; completedToday: number; overdue: number; dueNext7Days: number; total: number };
+  counts: { pending: number; completedToday: number; overdue: number; upcoming: number; total: number };
   upcoming: Task[];
   recommendation: DailyRecommendation | null;
   recommendationDue: boolean;

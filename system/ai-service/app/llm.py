@@ -138,6 +138,15 @@ class OpenAIAssistant:
         return result
 
 
+def shorten(text: str) -> str:
+    if len(text) <= MAX_RATIONALE_LENGTH:
+        return text
+    cut = text[: MAX_RATIONALE_LENGTH - 1]
+    if " " in cut:
+        cut = cut[: cut.rindex(" ")]
+    return cut.rstrip(" ,;:.") + "…"
+
+
 def to_recommendation(data: dict, request: RecommendRequest) -> RecommendResponse | None:
     expected = {t.id for t in request.tasks}
     items: list[RecommendItem] = []
@@ -146,7 +155,7 @@ def to_recommendation(data: dict, request: RecommendRequest) -> RecommendRespons
         rationale = " ".join(str(raw.get("rationale", "")).split())
         if task_id not in expected or not rationale or any(i.id == task_id for i in items):
             return None
-        items.append(RecommendItem(id=task_id, rationale=rationale[:MAX_RATIONALE_LENGTH]))
+        items.append(RecommendItem(id=task_id, rationale=shorten(rationale)))
     if len(items) != len(expected):
         return None
     return RecommendResponse(items=items, source="openai")

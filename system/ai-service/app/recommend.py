@@ -9,25 +9,26 @@ def _clock(moment: datetime) -> str:
     return f"{hour}:{moment.minute:02d} {'AM' if moment.hour < 12 else 'PM'}"
 
 
-def _date(moment: datetime) -> str:
-    return f"{moment:%a}, {moment:%b} {moment.day}"
+def _date(moment: datetime, now_local: datetime) -> str:
+    year = f", {moment.year}" if moment.year != now_local.year else ""
+    return f"{moment:%a}, {moment:%b} {moment.day}{year}"
 
 
 def _due_phrase(due: datetime, now_local: datetime) -> str:
     days = (due.date() - now_local.date()).days
-    if due <= now_local:
+    if due.timestamp() <= now_local.timestamp():
         if days == 0:
             return f"overdue since {_clock(due)} today"
         if days == -1:
             return "overdue since yesterday"
-        return f"overdue since {due.strftime('%A')}" if days > -7 else f"overdue since {_date(due)}"
+        return f"overdue since {due.strftime('%A')}" if days > -7 else f"overdue since {_date(due, now_local)}"
     if days == 0:
         return f"due today at {_clock(due)}"
     if days == 1:
         return f"due tomorrow at {_clock(due)}"
     if days < 7:
         return f"due {due.strftime('%A')} at {_clock(due)}"
-    return f"due {_date(due)} at {_clock(due)}"
+    return f"due {_date(due, now_local)} at {_clock(due)}"
 
 
 def _effort_phrase(minutes: int) -> str:

@@ -36,6 +36,7 @@ def request(*tasks, tz="Africa/Addis_Ababa"):
         ({"due_at": "2026-12-05T09:00:00Z"}, "Overdue since Saturday."),
         ({"due_at": "2026-12-03T09:00:00Z"}, "Overdue since Thursday."),
         ({"due_at": "2026-12-02T09:00:00Z"}, "Overdue since Wed, Dec 2."),
+        ({"due_at": "2025-11-20T09:00:00Z"}, "Overdue since Thu, Nov 20, 2025."),
         ({"due_at": "2026-12-15T14:00:00Z"}, "Due Tuesday at 5:00 PM."),
         ({"due_at": "2026-12-16T05:00:00Z"}, "Due Wed, Dec 16 at 8:00 AM."),
         ({"due_at": "2026-12-09T05:00:00Z"}, "Overdue since 8:00 AM today."),
@@ -78,7 +79,10 @@ def test_llm_output_must_cover_exactly_the_given_tasks():
 def test_long_llm_rationales_are_truncated():
     req = request(task("a"))
     result = to_recommendation({"items": [{"id": "a", "rationale": "word " * 200}]}, req)
-    assert result is not None and len(result.items[0].rationale) <= 300
+    assert result is not None
+    rationale = result.items[0].rationale
+    assert len(rationale) <= 300
+    assert rationale.endswith("word…")
 
 
 @pytest.fixture
@@ -103,3 +107,12 @@ def test_endpoint_rejects_empty_task_list(client):
 
 def test_now_is_parsed_as_aware():
     assert request(task("a")).now == datetime(2026, 12, 9, 7, tzinfo=timezone.utc)
+
+
+def test_overdue_during_repeated_fall_back_hour():
+    req = RecommendRequest(
+        now="2026-11-01T06:40:00Z",
+        timezone="America/New_York",
+        tasks=[task("a", due_at="2026-11-01T05:45:00Z")],
+    )
+    assert recommend_with_rules(req).items[0].rationale == "Overdue since 1:45 AM today."

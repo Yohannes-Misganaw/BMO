@@ -1,5 +1,6 @@
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { AiQuota } from "../src/modules/ai/quota.js";
 import { NOTICES } from "../src/modules/dashboard/recommendations.js";
 import { registerUser, resetDb, setup, type TestContext } from "./helpers.js";
 
@@ -40,7 +41,7 @@ const setBudget = (minutes: number) =>
   request(ctx.app).patch("/api/preferences").set(auth()).send({ dailyFocusMinutes: minutes }).expect(200);
 
 describe("dashboard", () => {
-  it("summarizes pending, completed-today, overdue and next-seven-day tasks", async () => {
+  it("summarizes pending, completed-today, overdue and upcoming tasks", async () => {
     await createTask({ title: "Late essay", dueAt: inHours(-5) });
     await createTask({ title: "Lab", dueAt: inHours(72) });
     await createTask({ title: "Far away", dueAt: inHours(10 * 24) });
@@ -49,7 +50,7 @@ describe("dashboard", () => {
     await request(ctx.app).patch(`/api/tasks/${done.id}`).set(auth()).send({ isCompleted: true }).expect(200);
 
     const res = await request(ctx.app).get("/api/dashboard").set(auth()).expect(200);
-    expect(res.body.counts).toEqual({ pending: 4, completedToday: 1, overdue: 1, dueNext7Days: 1, total: 5 });
+    expect(res.body.counts).toEqual({ pending: 4, completedToday: 1, overdue: 1, upcoming: 1, total: 5 });
     expect(res.body.upcoming.map((t: { title: string }) => t.title)).toEqual(["Lab"]);
     expect(res.body.recommendation).toBeNull();
     expect(res.body.recommendationDue).toBe(true);
@@ -103,6 +104,15 @@ describe("daily recommendation", () => {
     expect((await generate()).items).toHaveLength(5);
   });
 
+  it("keeps looking past large tasks for one that fits the budget", async () => {
+    await setBudget(330);
+    for (let i = 0; i < 21; i += 1) {
+      await createTask({ title: `Big ${i}`, dueAt: inHours(24), estimatedMinutes: 300, priorityScore: 90 - i });
+    }
+    await createTask({ title: "Small", dueAt: inHours(24), estimatedMinutes: 20, priorityScore: 10 });
+    expect(titles(await generate())).toEqual(["Small", "Big 0"]);
+  });
+
   it("falls back to priority order without rationales and refunds the quota when the AI is down", async () => {
     await createTask({ title: "First", dueAt: inHours(24), priorityScore: 90 });
     await createTask({ title: "Second", dueAt: inHours(24), priorityScore: 50 });
@@ -135,6 +145,13 @@ describe("daily recommendation", () => {
     expect(ctx.ai.recommendCalls).toBe(3);
     expect(rec.source).toBe("fallback");
     expect(rec.notice).toBe(NOTICES.quota);
+  });
+
+  it("does not exceed the quota under concurrent requests", async () => {
+    const quota = new AiQuota(ctx.db, { parse: 3, recommend: 3 });
+    await Promise.all(Array.from({ length: 10 }, () => ctx.db.query("SELECT pg_sleep(0.05)")));
+    const results = await Promise.all(Array.from({ length: 20 }, () => quota.consume(userId, "UTC", "recommend")));
+    expect(results.filter(Boolean)).toHaveLength(3);
   });
 
   it("keeps daily plans and natural-language entry on separate quotas", async () => {

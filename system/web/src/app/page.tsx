@@ -13,6 +13,7 @@ import type { Category, DailyRecommendation, DashboardData, Subtask, Task, TaskV
 const VIEWS: { id: TaskView; label: string }[] = [
   { id: "today", label: "Today" },
   { id: "upcoming", label: "Upcoming" },
+  { id: "overdue", label: "Overdue" },
   { id: "all", label: "All open" },
   { id: "completed", label: "Completed" },
 ];
@@ -21,7 +22,7 @@ const UNDO_MS = 5000;
 
 function queryFor(view: TaskView, search: string): string {
   const params = new URLSearchParams();
-  if (view === "today" || view === "upcoming") params.set("view", view);
+  if (view === "today" || view === "upcoming" || view === "overdue") params.set("view", view);
   if (view === "all") params.set("completed", "false");
   if (view === "completed") {
     params.set("completed", "true");
@@ -49,6 +50,7 @@ export default function Dashboard() {
   const [generating, setGenerating] = useState(false);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const autoPlanTried = useRef(false);
+  const dashboardRequestId = useRef(0);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -74,8 +76,10 @@ export default function Dashboard() {
     setGenerating(true);
     try {
       const res = await api<{ recommendation: DailyRecommendation }>("/api/recommendations/daily", { method: "POST" });
+      dashboardRequestId.current += 1;
       setDashboard((d) => (d ? { ...d, recommendation: res.recommendation, recommendationDue: false } : d));
       setDashboardError(null);
+      autoPlanTried.current = false;
     } catch (err) {
       setDashboardError((err as Error).message);
     } finally {
@@ -84,8 +88,10 @@ export default function Dashboard() {
   }, []);
 
   const loadDashboard = useCallback(async () => {
+    const id = ++dashboardRequestId.current;
     try {
       const res = await api<DashboardData>("/api/dashboard");
+      if (id !== dashboardRequestId.current) return;
       setDashboard(res);
       setDashboardError(null);
       if (res.recommendationDue && !autoPlanTried.current) {
@@ -93,7 +99,7 @@ export default function Dashboard() {
         await generatePlan();
       }
     } catch (err) {
-      setDashboardError((err as Error).message);
+      if (id === dashboardRequestId.current) setDashboardError((err as Error).message);
     }
   }, [generatePlan]);
 
@@ -255,7 +261,7 @@ export default function Dashboard() {
               onRegenerate={() => void generatePlan()}
               onToggle={toggle}
               onSelectView={setView}
-              onPreferencesSaved={() => void loadDashboard()}
+              onPreferencesSaved={() => void generatePlan()}
             />
           </div>
         )}

@@ -41,7 +41,7 @@ export class FakeAiClient implements AiClient {
 
   async recommend(input: RecommendRequest): Promise<Recommendation> {
     this.recommendCalls += 1;
-    if (this.recommendMode === "down") throw new AiUnavailableError("down");
+    if (!this.available || this.recommendMode === "down") throw new AiUnavailableError("down");
     const items = [...input.tasks].reverse().map((t) => ({ id: t.id, rationale: `Because ${t.title}.` }));
     if (this.recommendMode === "unknown-id") items[0] = { id: "not-a-task", rationale: "?" };
     return { items, source: "openai" };

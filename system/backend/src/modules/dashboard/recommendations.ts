@@ -6,7 +6,6 @@ import { loadPreferences } from "./preferences.js";
 
 export const MAX_FOCUS_TASKS = 5;
 export const UNKNOWN_TASK_MINUTES = 30;
-const CANDIDATE_LIMIT = 20;
 
 type Source = "openai" | "rules" | "fallback";
 
@@ -74,8 +73,7 @@ export class RecommendationService {
               c.name AS category_name
        FROM tasks t JOIN categories c ON c.category_id = t.category_id
        WHERE t.user_id = $1 AND NOT t.is_completed AND t.due_at < now() + interval '7 days'
-       ORDER BY t.priority_score DESC, t.due_at ASC, t.task_id
-       LIMIT ${CANDIDATE_LIMIT}`,
+       ORDER BY t.priority_score DESC, t.due_at ASC, t.task_id`,
       [userId],
     );
     const { picked, minutes } = pickWithinBudget(candidates.rows, prefs.dailyFocusMinutes);
