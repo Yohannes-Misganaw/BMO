@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { formatDue, fromLocalInputValue, toLocalInputValue } from "@/lib/format";
 import type { AppNotification } from "@/lib/types";
 
@@ -173,15 +173,25 @@ export function NotificationBell() {
     setOlder((list) => list.filter((n) => n.id !== id));
   }
 
+  function handledElsewhere(err: unknown, item: AppNotification) {
+    if (!(err instanceof ApiError) || err.status !== 404) return false;
+    remove(item.id);
+    setError(null);
+    void load();
+    return true;
+  }
+
   async function toggle() {
     const next = !open;
     setOpen(next);
-    const shown = items.filter((n) => n.channels.inApp && !n.readAt).map((n) => n.id);
+    if (next) {
+      setOlder([]);
+      setOlderHasMore(false);
+    }
+    const shown = latest.filter((n) => n.channels.inApp && !n.readAt).map((n) => n.id);
     if (next && shown.length > 0) {
       try {
         await api("/api/notifications/read", { method: "POST", body: JSON.stringify({ ids: shown }) });
-        const readAt = new Date().toISOString();
-        setOlder((list) => list.map((n) => (shown.includes(n.id) ? { ...n, readAt } : n)));
         await load();
       } catch (err) {
         setError((err as Error).message);
@@ -214,7 +224,7 @@ export function NotificationBell() {
       void load();
       return true;
     } catch (err) {
-      setError((err as Error).message);
+      if (!handledElsewhere(err, item)) setError((err as Error).message);
       return false;
     }
   }
@@ -226,7 +236,7 @@ export function NotificationBell() {
       setError(null);
       void load();
     } catch (err) {
-      setError((err as Error).message);
+      if (!handledElsewhere(err, item)) setError((err as Error).message);
     }
   }
 

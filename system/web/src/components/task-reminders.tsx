@@ -10,8 +10,8 @@ const REFRESH_MS = 30_000;
 export function TaskReminders({ taskId, dueAt, planKey }: { taskId: string; dueAt: string | null; planKey: string }) {
   const [reminders, setReminders] = useState<ScheduledReminder[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [mountedAt] = useState(() => Date.now());
-  const overdue = dueAt !== null && new Date(dueAt).getTime() <= mountedAt;
+  const [checkedAt, setCheckedAt] = useState(() => Date.now());
+  const overdue = dueAt !== null && new Date(dueAt).getTime() <= checkedAt;
 
   useEffect(() => {
     if (!dueAt) return;
@@ -21,6 +21,7 @@ export function TaskReminders({ taskId, dueAt, planKey }: { taskId: string; dueA
         .then((res) => {
           if (!active) return;
           setReminders(res.reminders);
+          setCheckedAt(Date.now());
           setFailed(false);
         })
         .catch(() => active && setFailed(true));
