@@ -80,6 +80,7 @@ RECOMMEND_SCHEMA = {
 
 MAX_RATIONALE_LENGTH = 300
 MAX_GUIDANCE_LENGTH = 200
+MAX_GUIDANCE_WORDS = 25
 MAX_HOURS_BEFORE_DUE = 14 * 24
 
 REMINDER_PROMPT = """You plan reminders for one task so the user starts it in time.
@@ -223,7 +224,7 @@ def to_reminders(data: dict, request: ReminderRequest) -> ReminderResponse | Non
     wanted: list[tuple[timedelta, str | None]] = []
     for raw in data.get("reminders", [])[: request.max_reminders]:
         hours = raw.get("hours_before_due")
-        guidance = " ".join(str(raw.get("guidance", "")).split())
+        guidance = " ".join(str(raw.get("guidance", "")).split()[:MAX_GUIDANCE_WORDS])
         if not isinstance(hours, (int, float)) or not 0 < hours <= MAX_HOURS_BEFORE_DUE or not guidance:
             return None
         wanted.append((timedelta(hours=hours), shorten(guidance, MAX_GUIDANCE_LENGTH)))

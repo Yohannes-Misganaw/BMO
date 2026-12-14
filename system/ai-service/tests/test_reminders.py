@@ -76,7 +76,11 @@ def test_reminds_right_away_when_every_planned_time_has_passed():
 
 
 def test_skips_reminders_that_land_too_close_together():
-    assert len(planned(make("2026-12-12T14:00:00Z", estimated_minutes=960))) == 1
+    lead_guidance = "It's about 16 hours of work, so now is a good time to start."
+    assert planned(make("2026-12-12T14:00:00Z", estimated_minutes=950)) == [
+        (utc("2026-12-11T14:15:00Z"), lead_guidance),
+    ]
+    assert len(planned(make("2026-12-12T14:00:00Z", estimated_minutes=940))) == 2
 
 
 def test_no_reminder_when_the_deadline_has_passed():
@@ -103,6 +107,25 @@ def test_llm_output_becomes_windowed_reminders():
     assert [(r.at.astimezone(timezone.utc), r.guidance) for r in result.reminders] == [
         (utc("2026-12-10T08:00:00Z"), "Draft the methods section first."),
     ]
+
+
+def test_window_times_must_be_local():
+    with pytest.raises(ValueError):
+        ReminderRequest(
+            now=NOW,
+            timezone="UTC",
+            task={"title": "x", "due_at": NOW, "importance": 3, "priority_score": 50, "category": "Work"},
+            window_start="08:00+00:00",
+            window_end="21:00",
+            max_reminders=1,
+        )
+
+
+def test_llm_guidance_is_capped_at_25_words():
+    data = {"reminders": [{"hours_before_due": 30, "guidance": " ".join(f"w{i}" for i in range(40))}]}
+    result = to_reminders(data, make("2026-12-11T14:00:00Z"))
+    assert result is not None
+    assert result.reminders[0].guidance == " ".join(f"w{i}" for i in range(25))
 
 
 @pytest.mark.parametrize(

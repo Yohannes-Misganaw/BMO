@@ -210,13 +210,19 @@ export function preferenceRoutes(db: Db): Router {
     const owned = await db.query("SELECT 1 FROM categories WHERE category_id = $1 AND user_id = $2", [categoryId, userId]);
     if (!owned.rowCount) throw notFound("Category not found");
     await withTransaction(db, async (tx) => {
-      await tx.query(
+      const previous = await tx.query<{ timing: string }>(
+        `SELECT concat_ws('|', window_start, window_end, max_reminders_per_task) AS timing
+         FROM category_notification_preferences WHERE category_id = $1 FOR UPDATE`,
+        [categoryId],
+      );
+      const saved = await tx.query<{ timing: string }>(
         `INSERT INTO category_notification_preferences
            (category_id, user_id, window_start, window_end, max_reminders_per_task, channels)
          VALUES ($1, $2, $3::time, $4::time, $5, $6)
          ON CONFLICT (category_id) DO UPDATE SET
            window_start = EXCLUDED.window_start, window_end = EXCLUDED.window_end,
-           max_reminders_per_task = EXCLUDED.max_reminders_per_task, channels = EXCLUDED.channels`,
+           max_reminders_per_task = EXCLUDED.max_reminders_per_task, channels = EXCLUDED.channels
+         RETURNING concat_ws('|', window_start, window_end, max_reminders_per_task) AS timing`,
         [
           categoryId,
           userId,
@@ -226,7 +232,7 @@ export function preferenceRoutes(db: Db): Router {
           body.channels ? JSON.stringify(toWire(body.channels)) : null,
         ],
       );
-      await markUnplanned(tx, userId, categoryId);
+      if ((previous.rows[0]?.timing ?? "") !== saved.rows[0]!.timing) await markUnplanned(tx, userId, categoryId);
     });
     res.json({ categoryOverrides: await loadOverrides(db, userId) });
   });
@@ -235,12 +241,13 @@ export function preferenceRoutes(db: Db): Router {
     const categoryId = parseWith(categoryIdSchema, req.params.categoryId);
     const userId = getAuth(res).userId;
     await withTransaction(db, async (tx) => {
-      const removed = await tx.query(
-        "DELETE FROM category_notification_preferences WHERE category_id = $1 AND user_id = $2",
+      const removed = await tx.query<{ timing: string }>(
+        `DELETE FROM category_notification_preferences WHERE category_id = $1 AND user_id = $2
+         RETURNING concat_ws('|', window_start, window_end, max_reminders_per_task) AS timing`,
         [categoryId, userId],
       );
       if (!removed.rowCount) throw notFound("No override for this category");
-      await markUnplanned(tx, userId, categoryId);
+      if (removed.rows[0]!.timing) await markUnplanned(tx, userId, categoryId);
     });
     res.status(204).end();
   });

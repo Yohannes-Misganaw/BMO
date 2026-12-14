@@ -132,7 +132,11 @@ export function TaskItem({
         <div className="ml-7 mt-3">
           {!task.isCompleted && (
             <div className="mb-2">
-              <TaskReminders taskId={task.id} dueAt={task.dueAt} version={task.updatedAt} />
+              <TaskReminders
+                taskId={task.id}
+                dueAt={task.dueAt}
+                planKey={`${task.dueAt}|${task.categoryId}|${task.importance}|${task.estimatedMinutes}|${task.priorityScore}`}
+              />
             </div>
           )}
           <ol className="space-y-1" aria-busy={stepBusy}>

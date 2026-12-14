@@ -9,6 +9,7 @@ export const MAX_PUSH_CYCLES = 5;
 const FALLBACK_LEAD_MS = 24 * 3_600_000;
 const PUSH_CLAIM = "5 minutes";
 const MAX_GUIDANCE_LENGTH = 300;
+const MIN_GAP_AFTER_DELIVERY_MS = 60 * 60_000;
 
 type PlanRow = {
   task_id: string;
@@ -52,6 +53,7 @@ const toAiTime = (value: string) => (value === "24:00" ? "23:59" : value);
 
 export class ReminderScheduler {
   private current: Promise<void> | null = null;
+  private stopping = false;
 
   constructor(
     private readonly db: Db,
@@ -61,12 +63,15 @@ export class ReminderScheduler {
     private readonly options: SchedulerOptions,
   ) {}
 
-  start(intervalMs: number): () => Promise<void> {
+  start(intervalMs: number, stopTimeoutMs = 10_000): () => Promise<void> {
     const handle = setInterval(() => void this.tick(), intervalMs);
     void this.tick();
     return async () => {
+      this.stopping = true;
       clearInterval(handle);
-      await this.current;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([this.current, new Promise((resolve) => (timer = setTimeout(resolve, stopTimeoutMs)))]);
+      clearTimeout(timer);
     };
   }
 
@@ -115,7 +120,12 @@ export class ReminderScheduler {
     );
     let planned = 0;
     for (const row of candidates.rows) {
-      if (await this.planTask(row)) planned += 1;
+      if (this.stopping) break;
+      try {
+        if (await this.planTask(row)) planned += 1;
+      } catch (error) {
+        console.error(`Planning reminders for task ${row.task_id} failed`, error);
+      }
     }
     return planned;
   }
@@ -130,7 +140,12 @@ export class ReminderScheduler {
       );
       if (!claimed.rowCount) return false;
       await tx.query("DELETE FROM reminders WHERE task_id = $1 AND status = 'scheduled'", [row.task_id]);
-      for (const reminder of reminders) {
+      const last = await tx.query<{ at: Date | null }>(
+        "SELECT max(delivered_at) AS at FROM reminders WHERE task_id = $1",
+        [row.task_id],
+      );
+      const earliest = (last.rows[0]?.at?.getTime() ?? 0) + MIN_GAP_AFTER_DELIVERY_MS;
+      for (const reminder of reminders.filter((r) => r.at.getTime() >= earliest)) {
         await tx.query(
           "INSERT INTO reminders (task_id, user_id, scheduled_at, guidance, source) VALUES ($1, $2, $3, $4, $5)",
           [row.task_id, row.user_id, reminder.at, reminder.guidance, source],
@@ -166,7 +181,7 @@ export class ReminderScheduler {
           .slice(0, row.max_reminders);
         return { reminders, source: plan.source };
       } catch (error) {
-        if (!(error instanceof AiUnavailableError)) throw error;
+        if (!(error instanceof AiUnavailableError)) console.error("Unexpected reminder planning error", error);
         await this.quota.refund(logId);
       }
     }
@@ -266,6 +281,10 @@ export class ReminderScheduler {
     );
     let sent = 0;
     for (const row of claimed.rows) {
+      if (this.stopping) {
+        await this.db.query("UPDATE reminders SET push_claimed_until = NULL WHERE reminder_id = $1", [row.reminder_id]);
+        continue;
+      }
       const devices = await this.db.query<{ token: string }>("SELECT token FROM push_devices WHERE user_id = $1", [
         row.user_id,
       ]);

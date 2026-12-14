@@ -115,6 +115,13 @@ class ReminderRequest(BaseModel):
     _timezone = field_validator("timezone")(check_timezone)
     _now = field_validator("now")(check_aware)
 
+    @field_validator("window_start", "window_end")
+    @classmethod
+    def local_time(cls, value: time) -> time:
+        if value.tzinfo is not None:
+            raise ValueError("window times are local and must not include a UTC offset")
+        return value
+
     @model_validator(mode="after")
     def window_in_order(self) -> "ReminderRequest":
         if self.window_start >= self.window_end:

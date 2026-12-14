@@ -12,14 +12,18 @@ class FakePushSender implements PushSender {
   failuresLeft = 0;
   sends: { tokens: string[]; message: PushMessage }[] = [];
   duringSend: (() => Promise<void>) | null = null;
+  rejectingTokens = new Set<string>();
 
-  async send(tokens: string[], message: PushMessage): Promise<void> {
+  async send(tokens: string[], message: PushMessage): Promise<{ failedTokens: string[] }> {
     this.sends.push({ tokens, message });
     if (this.duringSend) await this.duringSend();
     if (this.failuresLeft > 0) {
       this.failuresLeft -= 1;
       throw new Error("push service down");
     }
+    const failedTokens = tokens.filter((token) => this.rejectingTokens.has(token));
+    for (const token of failedTokens) this.rejectingTokens.delete(token);
+    return { failedTokens };
   }
 }
 
@@ -209,6 +213,51 @@ describe("planning reminders", () => {
     expect((await ctx.db.query("SELECT count(*)::int AS n FROM reminders")).rows[0].n).toBe(0);
   });
 
+  it("does not re-notify soon after a delivery when a task is re-planned", async () => {
+    await createTask({ title: "Lab report", dueAt: inHours(1.5) });
+    await scheduler.planPending();
+    await makeDue();
+    expect(await scheduler.deliverDue()).toBe(1);
+    await setPreferences({ windowStart: "00:01" });
+    expect(await scheduler.planPending()).toBe(1);
+    const pending = await ctx.db.query("SELECT count(*)::int AS n FROM reminders WHERE status = 'scheduled'");
+    expect(pending.rows[0].n).toBe(0);
+  });
+
+  it("does not re-plan for a title change or a channel-only category change", async () => {
+    const categories = (await request(ctx.app).get("/api/categories").set(auth()).expect(200)).body.categories;
+    const task = await createTask({ title: "Lab report", dueAt: inHours(30), categoryId: categories[0].id });
+    await scheduler.planPending();
+    await request(ctx.app).patch(`/api/tasks/${task.id}`).set(auth()).send({ title: "Lab report v2" }).expect(200);
+    await request(ctx.app)
+      .put(`/api/preferences/categories/${categories[0].id}`)
+      .set(auth())
+      .send({ windowStart: null, windowEnd: null, maxRemindersPerTask: null, channels: { inApp: true, push: false, browser: false } })
+      .expect(200);
+    expect(await scheduler.planPending()).toBe(0);
+    await request(ctx.app)
+      .put(`/api/preferences/categories/${categories[0].id}`)
+      .set(auth())
+      .send({ windowStart: null, windowEnd: null, maxRemindersPerTask: 1, channels: null })
+      .expect(200);
+    expect(await scheduler.planPending()).toBe(1);
+  });
+
+  it("keeps planning and delivering when the AI planner fails unexpectedly", async () => {
+    const original = ctx.ai.planReminders.bind(ctx.ai);
+    ctx.ai.planReminders = async () => {
+      throw new TypeError("bad response");
+    };
+    try {
+      const task = await createTask({ title: "Essay", dueAt: inHours(72) });
+      expect(await scheduler.planPending()).toBe(1);
+      expect(await remindersFor(task.id)).toHaveLength(1);
+      expect(await aiCalls()).toBe(0);
+    } finally {
+      ctx.ai.planReminders = original;
+    }
+  });
+
   it("replans the user's tasks when the delivery window changes", async () => {
     await createTask({ title: "Lab report", dueAt: inHours(30) });
     await scheduler.planPending();
@@ -233,11 +282,15 @@ describe("delivering reminders", () => {
     expect((await notifications()).unreadCount).toBe(0);
   });
 
-  it("does not count notifications with the in-app channel off as unread", async () => {
+  it("lists notifications with the in-app channel off for the browser, without counting them as unread", async () => {
     await setPreferences({ channels: { inApp: false, push: false, browser: true } });
-    await deliverOne();
+    await createTask({ title: "Lab report", dueAt: inHours(30) });
+    await scheduler.planPending();
+    await makeDue();
+    expect(await scheduler.deliverDue()).toBe(1);
     const body = await notifications();
     expect(body.notifications).toHaveLength(1);
+    expect(body.notifications[0].channels).toEqual({ inApp: false, push: false, browser: true });
     expect(body.unreadCount).toBe(0);
   });
 
@@ -283,7 +336,7 @@ describe("delivering reminders", () => {
     expect(notification.message).toMatch(/^“Essay” is overdue since .+\. Wrap it up\.$/);
   });
 
-  it("counts dismissed and snoozed deliveries towards the daily cap", async () => {
+  it("counts dismissed deliveries towards the daily cap", async () => {
     await setPreferences({ maxDailyReminders: 1 });
     const { notification } = await deliverOne("First");
     await request(ctx.app).post(`/api/notifications/${notification.id}/dismiss`).set(auth()).expect(204);
@@ -375,6 +428,24 @@ describe("snooze and dismiss", () => {
     expect([until.getUTCHours(), until.getUTCMinutes()]).toEqual([6, 0]);
   });
 
+  it("pages through older notifications", async () => {
+    for (let i = 0; i < 52; i += 1) {
+      const task = await createTask({ title: `Task ${i}`, dueAt: inHours(30) });
+      await ctx.db.query(
+        `INSERT INTO reminders (task_id, user_id, scheduled_at, message, status, delivered_at)
+         VALUES ($1, $2, now(), 'Hi', 'delivered', now() - make_interval(mins => $3))`,
+        [task.id, userId, i],
+      );
+    }
+    const first = await notifications();
+    expect(first.notifications).toHaveLength(50);
+    expect(first.hasMore).toBe(true);
+    const before = encodeURIComponent(first.notifications.at(-1).deliveredAt);
+    const next = (await request(ctx.app).get(`/api/notifications?before=${before}`).set(auth()).expect(200)).body;
+    expect(next.notifications.map((n: { task: { title: string } }) => n.task.title)).toEqual(["Task 50", "Task 51"]);
+    expect(next.hasMore).toBe(false);
+  });
+
   it("accepts a custom future time and rejects past or far-off ones", async () => {
     const { notification } = await deliverOne();
     const url = `/api/notifications/${notification.id}/snooze`;
@@ -463,6 +534,38 @@ describe("push delivery", () => {
     await deliverOne("Push off");
     const pending = await ctx.db.query("SELECT count(*)::int AS n FROM reminders WHERE push_pending");
     expect(pending.rows[0].n).toBe(0);
+  });
+
+  it("retries only the devices that failed", async () => {
+    await registerDevice();
+    await request(ctx.app).post("/api/devices").set(auth()).send({ token: "device-2", platform: "ios" }).expect(204);
+    push.rejectingTokens.add("device-2");
+    await deliverOne();
+    expect(await scheduler.sendPendingPush()).toBe(1);
+    expect(push.sends.map((s) => [...s.tokens].sort())).toEqual([["device-1", "device-2"], ["device-2"]]);
+  });
+
+  it("records a failed cycle even when the sender rejects with a non-error value", async () => {
+    await registerDevice();
+    await deliverOne();
+    push.duringSend = async () => {
+      throw null;
+    };
+    expect(await scheduler.sendPendingPush()).toBe(0);
+    const row = await ctx.db.query("SELECT push_cycles, last_error, push_claimed_until FROM reminders");
+    expect(row.rows[0]).toEqual({ push_cycles: 1, last_error: "null", push_claimed_until: null });
+  });
+
+  it("refuses to move another account's device", async () => {
+    await registerDevice();
+    const other = await registerUser(ctx.app);
+    await request(ctx.app)
+      .post("/api/devices")
+      .set(auth(other.accessToken))
+      .send({ token: "device-1", platform: "android" })
+      .expect(409);
+    const owner = await ctx.db.query("SELECT user_id FROM push_devices WHERE token = 'device-1'");
+    expect(owner.rows[0].user_id).toBe(userId);
   });
 
   it("removes a device only for its owner", async () => {

@@ -5,30 +5,43 @@ import { api } from "@/lib/api";
 import { formatDue } from "@/lib/format";
 import type { ScheduledReminder } from "@/lib/types";
 
-export function TaskReminders({ taskId, dueAt, version }: { taskId: string; dueAt: string | null; version: string }) {
+const REFRESH_MS = 30_000;
+
+export function TaskReminders({ taskId, dueAt, planKey }: { taskId: string; dueAt: string | null; planKey: string }) {
   const [reminders, setReminders] = useState<ScheduledReminder[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [mountedAt] = useState(() => Date.now());
+  const overdue = dueAt !== null && new Date(dueAt).getTime() <= mountedAt;
 
   useEffect(() => {
-    if (!dueAt) return;
+    if (!dueAt || overdue) return;
     let active = true;
-    api<{ reminders: ScheduledReminder[] }>(`/api/reminders?taskId=${taskId}`)
-      .then((res) => {
-        if (!active) return;
-        setReminders(res.reminders);
-        setFailed(false);
-      })
-      .catch(() => active && setFailed(true));
+    const load = () =>
+      api<{ reminders: ScheduledReminder[] }>(`/api/reminders?taskId=${taskId}`)
+        .then((res) => {
+          if (!active) return;
+          setReminders(res.reminders);
+          setFailed(false);
+        })
+        .catch(() => active && setFailed(true));
+    void load();
+    const poll = setInterval(() => void load(), REFRESH_MS);
     return () => {
       active = false;
+      clearInterval(poll);
     };
-  }, [taskId, dueAt, version]);
+  }, [taskId, dueAt, overdue, planKey]);
 
   if (!dueAt) return null;
+  if (overdue) return <p className="text-xs text-slate-500">The deadline has passed, so no more reminders are planned.</p>;
   if (failed) return <p className="text-xs text-slate-500">Couldn’t load reminders.</p>;
   if (!reminders) return null;
   if (reminders.length === 0) {
-    return <p className="text-xs text-slate-500">No reminders scheduled yet. They are planned within two weeks of the deadline.</p>;
+    return (
+      <p className="text-xs text-slate-500">
+        No reminders scheduled yet. They are planned within two weeks of the deadline.
+      </p>
+    );
   }
   return (
     <p className="text-xs text-slate-500">

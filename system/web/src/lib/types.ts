@@ -103,4 +103,9 @@ export type AppNotification = {
   channels: Channels;
 };
 
-export type ScheduledReminder = { id: string; scheduledAt: string; status: "scheduled" | "snoozed"; message: string };
+export type ScheduledReminder = {
+  id: string;
+  scheduledAt: string;
+  status: "scheduled" | "snoozed";
+  message: string | null;
+};

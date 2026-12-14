@@ -7,7 +7,7 @@ import type { Category, CategoryOverride, Channels, Preferences } from "@/lib/ty
 const CHANNEL_LABELS: { key: keyof Channels; label: string; hint: string }[] = [
   { key: "inApp", label: "In-app", hint: "Badge and list under the bell" },
   { key: "browser", label: "Browser", hint: "System notification while TaPS is open in a tab" },
-  { key: "push", label: "Push", hint: "Phone and desktop apps" },
+  { key: "push", label: "Push", hint: "Phone and desktop apps (available once the mobile app ships)" },
 ];
 
 const input = "rounded-lg border border-slate-300 px-2 py-1.5 text-sm";
@@ -16,7 +16,7 @@ const secondary = "rounded-lg px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-
 
 type Status = { kind: "error" | "ok"; text: string } | null;
 
-const forInput = (time: string) => (time === "24:00" ? "23:59" : time);
+const MIDNIGHT = "24:00";
 
 function StatusLine({ status }: { status: Status }) {
   if (!status) return null;
@@ -90,8 +90,31 @@ function BrowserPermission() {
   );
 }
 
+function EndOfWindow({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const midnight = value === MIDNIGHT;
+  return (
+    <div className="flex items-end gap-3">
+      <label className="text-sm text-slate-600">
+        <span className="block text-xs font-medium">Until</span>
+        <input
+          type="time"
+          required={!midnight}
+          disabled={midnight}
+          value={midnight ? "" : value}
+          onChange={(e) => onChange(e.target.value)}
+          className={input}
+        />
+      </label>
+      <label className="flex items-center gap-1.5 pb-2 text-xs text-slate-600">
+        <input type="checkbox" checked={midnight} onChange={(e) => onChange(e.target.checked ? MIDNIGHT : "21:00")} />
+        Until midnight
+      </label>
+    </div>
+  );
+}
+
 function GlobalForm({ initial, onSaved }: { initial: Preferences; onSaved: (prefs: Preferences) => void }) {
-  const [form, setForm] = useState({ ...initial, windowEnd: forInput(initial.windowEnd) });
+  const [form, setForm] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
 
@@ -137,16 +160,7 @@ function GlobalForm({ initial, onSaved }: { initial: Preferences; onSaved: (pref
             className={input}
           />
         </label>
-        <label className="text-sm text-slate-600">
-          <span className="block text-xs font-medium">Until</span>
-          <input
-            type="time"
-            required
-            value={form.windowEnd}
-            onChange={(e) => setForm({ ...form, windowEnd: e.target.value })}
-            className={input}
-          />
-        </label>
+        <EndOfWindow value={form.windowEnd} onChange={(windowEnd) => setForm({ ...form, windowEnd })} />
       </fieldset>
 
       <div className="flex flex-wrap gap-4">
@@ -206,7 +220,7 @@ function OverrideRow({
   const [editing, setEditing] = useState(false);
   const [useWindow, setUseWindow] = useState(Boolean(override?.windowStart));
   const [windowStart, setWindowStart] = useState(override?.windowStart ?? defaults.windowStart);
-  const [windowEnd, setWindowEnd] = useState(forInput(override?.windowEnd ?? defaults.windowEnd));
+  const [windowEnd, setWindowEnd] = useState(override?.windowEnd ?? defaults.windowEnd);
   const [useMax, setUseMax] = useState(override?.maxRemindersPerTask != null);
   const [max, setMax] = useState(override?.maxRemindersPerTask ?? defaults.maxRemindersPerTask);
   const [useChannels, setUseChannels] = useState(Boolean(override?.channels));
@@ -291,10 +305,7 @@ function OverrideRow({
                 From
                 <input type="time" required value={windowStart} onChange={(e) => setWindowStart(e.target.value)} className={`${input} block`} />
               </label>
-              <label className="text-xs text-slate-600">
-                Until
-                <input type="time" required value={windowEnd} onChange={(e) => setWindowEnd(e.target.value)} className={`${input} block`} />
-              </label>
+              <EndOfWindow value={windowEnd} onChange={setWindowEnd} />
             </div>
           )}
           <label className="flex items-center gap-2 text-sm text-slate-700">
@@ -409,7 +420,7 @@ export function NotificationSettings() {
         <ul className="mt-2 divide-y divide-slate-100">
           {categories.map((category) => (
             <OverrideRow
-              key={`${category.id}-${version}`}
+              key={`${category.id}-${version}-${prefs.windowStart}-${prefs.windowEnd}-${prefs.maxRemindersPerTask}-${JSON.stringify(prefs.channels)}`}
               category={category}
               override={overrides.find((o) => o.categoryId === category.id)}
               defaults={prefs}

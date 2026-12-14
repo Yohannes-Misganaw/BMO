@@ -31,7 +31,7 @@ ALTER TABLE reminders
 UPDATE reminders r SET user_id = t.user_id FROM tasks t WHERE t.task_id = r.task_id;
 ALTER TABLE reminders ALTER COLUMN user_id SET NOT NULL;
 
-CREATE INDEX reminders_user_delivered_idx ON reminders (user_id, delivered_at DESC) WHERE status = 'delivered';
+CREATE INDEX reminders_user_delivered_idx ON reminders (user_id, delivered_at DESC);
 CREATE INDEX reminders_push_pending_idx ON reminders (push_pending) WHERE push_pending;
 CREATE INDEX tasks_reminders_unplanned_idx ON tasks (due_at)
   WHERE reminders_planned_at IS NULL AND NOT is_completed AND due_at IS NOT NULL;
@@ -70,7 +70,6 @@ BEGIN
   IF NEW.due_at IS DISTINCT FROM OLD.due_at
      OR NEW.category_id IS DISTINCT FROM OLD.category_id
      OR NEW.is_completed IS DISTINCT FROM OLD.is_completed
-     OR NEW.title IS DISTINCT FROM OLD.title
      OR NEW.importance IS DISTINCT FROM OLD.importance
      OR NEW.estimated_minutes IS DISTINCT FROM OLD.estimated_minutes
      OR NEW.priority_score IS DISTINCT FROM OLD.priority_score THEN

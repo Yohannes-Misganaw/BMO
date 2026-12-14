@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { Db } from "../../db/pool.js";
-import { badRequest, notFound } from "../../lib/errors.js";
+import { badRequest, conflict, notFound } from "../../lib/errors.js";
 import { parseWith } from "../../lib/validate.js";
 import { getAuth } from "../../middleware/auth.js";
 import { toChannels } from "../dashboard/preferences.js";
@@ -34,6 +34,7 @@ const toNotification = (row: NotificationRow) => ({
 });
 
 const idSchema = z.string().uuid();
+const listQuery = z.object({ before: z.string().datetime({ offset: true }).optional() });
 const readSchema = z.object({ ids: z.array(z.string().uuid()).max(200).optional() });
 const snoozeSchema = z.union([
   z.object({ preset: z.enum(["15m", "1h", "morning"]) }),
@@ -48,24 +49,31 @@ const deviceSchema = z.object({
 export function notificationRoutes(db: Db): Router {
   const router = Router();
 
-  router.get("/", async (_req, res) => {
+  router.get("/", async (req, res) => {
     const userId = getAuth(res).userId;
+    const { before } = parseWith(listQuery, req.query);
     const result = await db.query<NotificationRow>(
       `SELECT r.reminder_id, r.task_id, t.title, t.due_at, t.is_completed, r.message, r.source, r.delivered_at,
               r.read_at, r.delivered_channels
        FROM reminders r JOIN tasks t ON t.task_id = r.task_id
        WHERE r.user_id = $1 AND r.status = 'delivered'
+         AND ($2::timestamptz IS NULL OR r.delivered_at < $2)
        ORDER BY r.delivered_at DESC
-       LIMIT ${NOTIFICATION_LIMIT}`,
-      [userId],
+       LIMIT ${NOTIFICATION_LIMIT + 1}`,
+      [userId, before ?? null],
     );
+    const page = result.rows.slice(0, NOTIFICATION_LIMIT);
     const unread = await db.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM reminders
        WHERE user_id = $1 AND status = 'delivered' AND read_at IS NULL
          AND COALESCE((delivered_channels->>'in_app')::boolean, true)`,
       [userId],
     );
-    res.json({ notifications: result.rows.map(toNotification), unreadCount: unread.rows[0]!.n });
+    res.json({
+      notifications: page.map(toNotification),
+      unreadCount: unread.rows[0]!.n,
+      hasMore: result.rows.length > NOTIFICATION_LIMIT,
+    });
   });
 
   router.post("/read", async (req, res) => {
@@ -167,11 +175,13 @@ export function deviceRoutes(db: Db): Router {
 
   router.post("/", async (req, res) => {
     const { token, platform } = parseWith(deviceSchema, req.body);
-    await db.query(
+    const saved = await db.query(
       `INSERT INTO push_devices (token, user_id, platform) VALUES ($1, $2, $3)
-       ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, last_seen_at = now()`,
+       ON CONFLICT (token) DO UPDATE SET platform = EXCLUDED.platform, last_seen_at = now()
+       WHERE push_devices.user_id = EXCLUDED.user_id`,
       [token, getAuth(res).userId, platform],
     );
+    if (!saved.rowCount) throw conflict("This device is registered to another account. Sign out there first.");
     res.status(204).end();
   });
 

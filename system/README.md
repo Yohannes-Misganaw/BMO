@@ -99,27 +99,32 @@ A scheduler in the backend runs every `REMINDER_TICK_MS` (30 s by default) and d
 
 1. **Plans** reminders for open tasks due within the next 14 days that have none yet. The AI service picks the
    times from the deadline, effort, importance and priority score, plus one sentence of advice: OpenAI chooses
-   the lead time and the advice. Without an OpenAI key the AI service uses rules: a day before, a lead time of
-   1.5× the estimate (at least an hour) before, and three days before for high-priority tasks. If the AI service
-   is down or the reminder quota is spent, the backend schedules one reminder a day before the deadline.
-   Times are moved into the delivery window, earlier if the next window would be after the deadline.
+   the lead time and the advice (at most 25 words). Without an OpenAI key the AI service uses rules, in this
+   order of preference up to the per-task limit (2 by default): a lead time of 1.5× the estimate (at least an
+   hour; two hours when there is no estimate) before the deadline, a day before, and, for high-priority tasks
+   when the limit is 3 or more, three days before. If the AI service is down or the reminder quota is spent,
+   the backend schedules one reminder a day before the deadline, or about a minute from now when the deadline
+   is closer than that. Times are moved into the delivery window, earlier if the next window would be after
+   the deadline. A re-plan never schedules a reminder within an hour of one already delivered for the task.
 2. **Delivers** reminders whose time has come. The message ("“Lab report” is due tomorrow at 5:00 PM." plus
    the advice) is written at delivery, so it stays right when a reminder is deferred or snoozed. Outside the
    delivery window a reminder moves to the next window start, and past the daily limit (every reminder delivered
    today counts, even if dismissed) it waits until tomorrow's window.
-3. **Pushes** delivered reminders to registered devices, retrying three times with exponential backoff and
-   again on later cycles, giving up after five.
+3. **Pushes** delivered reminders to registered devices: up to three attempts per cycle with exponential
+   backoff, resending only to devices that failed, then again on later cycles, giving up after five.
 
-- Changing a task's due date, title, category, importance, estimate or priority re-plans it (a database trigger
-  does this whichever code path changes the task). Completing it, or changing its due date, cancels its pending
-  and snoozed reminders.
-- A window can end at `24:00` to cover the whole day. Changing the
-  delivery window or reminders-per-task re-plans the affected tasks.
+- Changing a task's due date, category, importance, estimate or priority re-plans it (a database trigger does
+  this whichever code path changes the task); a title change does not, since the message is written at
+  delivery. Completing a task, or changing its due date, cancels its pending and snoozed reminders.
+- Changing the delivery window or reminders per task, globally or for a category, re-plans the affected tasks;
+  changing only channels does not. A window can end at `24:00` to cover the rest of the day.
 - Category overrides win over the global settings for window, reminders per task and channels.
 - Channels: **in-app** is the bell and its unread badge; **browser** shows a system notification while TaPS is
-  open in a tab; **push** goes to devices registered through `/devices`. The backend has no push provider
-  configured yet (`UnconfiguredPushSender`), so push reminders are not queued until one is added with the
-  Flutter app.
+  open in a tab; **push** goes to devices registered through `/devices`. A device token belongs to one account;
+  registering it from another returns 409, so the app must remove it on sign-out. The backend has no push
+  provider configured yet (`UnconfiguredPushSender`), so push reminders are not queued until one is added with
+  the Flutter app.
+- `GET /notifications` returns 50 at a time with `hasMore`; pass `before=<deliveredAt>` for older ones.
 
 ### Recurring tasks (FR-114)
 
