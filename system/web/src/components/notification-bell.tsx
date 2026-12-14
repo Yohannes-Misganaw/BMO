@@ -112,11 +112,13 @@ function NotificationRow({
 }
 
 export function NotificationBell() {
-  const [items, setItems] = useState<AppNotification[]>([]);
+  const [latest, setLatest] = useState<AppNotification[]>([]);
+  const [latestHasMore, setLatestHasMore] = useState(false);
+  const [older, setOlder] = useState<AppNotification[]>([]);
+  const [olderHasMore, setOlderHasMore] = useState(false);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const seen = useRef<Set<string> | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -124,9 +126,9 @@ export function NotificationBell() {
   const load = useCallback(async () => {
     try {
       const res = await api<NotificationPage>("/api/notifications");
-      setItems(res.notifications);
+      setLatest(res.notifications);
+      setLatestHasMore(res.hasMore);
       setUnread(res.unreadCount);
-      setHasMore(res.hasMore);
       setError(null);
       const unseen = res.notifications.filter((n) => !n.readAt && !seen.current?.has(deliveryKey(n)));
       if (seen.current) showBrowserNotifications(unseen);
@@ -162,6 +164,15 @@ export function NotificationBell() {
     };
   }, [open]);
 
+  const latestIds = new Set(latest.map((n) => n.id));
+  const items = [...latest, ...older.filter((n) => !latestIds.has(n.id))];
+  const hasMore = older.length > 0 ? olderHasMore : latestHasMore;
+
+  function remove(id: string) {
+    setLatest((list) => list.filter((n) => n.id !== id));
+    setOlder((list) => list.filter((n) => n.id !== id));
+  }
+
   async function toggle() {
     const next = !open;
     setOpen(next);
@@ -169,6 +180,8 @@ export function NotificationBell() {
     if (next && shown.length > 0) {
       try {
         await api("/api/notifications/read", { method: "POST", body: JSON.stringify({ ids: shown }) });
+        const readAt = new Date().toISOString();
+        setOlder((list) => list.map((n) => (shown.includes(n.id) ? { ...n, readAt } : n)));
         await load();
       } catch (err) {
         setError((err as Error).message);
@@ -184,8 +197,8 @@ export function NotificationBell() {
     setLoadingMore(true);
     try {
       const res = await api<NotificationPage>(`/api/notifications?before=${encodeURIComponent(last.deliveredAt)}`);
-      setItems((list) => [...list, ...res.notifications.filter((n) => !list.some((m) => m.id === n.id))]);
-      setHasMore(res.hasMore);
+      setOlder((list) => [...list, ...res.notifications.filter((n) => !list.some((m) => m.id === n.id))]);
+      setOlderHasMore(res.hasMore);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -196,7 +209,7 @@ export function NotificationBell() {
   async function snooze(item: AppNotification, body: Snooze): Promise<boolean> {
     try {
       await api(`/api/notifications/${item.id}/snooze`, { method: "POST", body: JSON.stringify(body) });
-      setItems((list) => list.filter((n) => n.id !== item.id));
+      remove(item.id);
       setError(null);
       void load();
       return true;
@@ -209,7 +222,7 @@ export function NotificationBell() {
   async function dismiss(item: AppNotification) {
     try {
       await api(`/api/notifications/${item.id}/dismiss`, { method: "POST" });
-      setItems((list) => list.filter((n) => n.id !== item.id));
+      remove(item.id);
       setError(null);
       void load();
     } catch (err) {

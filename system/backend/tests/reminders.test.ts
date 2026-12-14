@@ -213,15 +213,40 @@ describe("planning reminders", () => {
     expect((await ctx.db.query("SELECT count(*)::int AS n FROM reminders")).rows[0].n).toBe(0);
   });
 
-  it("does not re-notify soon after a delivery when a task is re-planned", async () => {
-    await createTask({ title: "Lab report", dueAt: inHours(1.5) });
+  it("waits an hour after a delivery before reminding again when a task is re-planned", async () => {
+    const task = await createTask({ title: "Lab report", dueAt: inHours(1.5) });
     await scheduler.planPending();
     await makeDue();
     expect(await scheduler.deliverDue()).toBe(1);
     await setPreferences({ windowStart: "00:01" });
     expect(await scheduler.planPending()).toBe(1);
-    const pending = await ctx.db.query("SELECT count(*)::int AS n FROM reminders WHERE status = 'scheduled'");
-    expect(pending.rows[0].n).toBe(0);
+    const delivered = await ctx.db.query<{ at: Date }>("SELECT delivered_at AS at FROM reminders WHERE delivered_at IS NOT NULL");
+    const pending = await remindersFor(task.id);
+    expect(pending).toHaveLength(1);
+    const at = new Date(pending[0]!.scheduledAt).getTime();
+    expect(at).toBeGreaterThanOrEqual(delivered.rows[0]!.at.getTime() + HOUR);
+    expect(at).toBeLessThan(new Date(task.dueAt).getTime());
+  });
+
+  it("plans nothing more when the deadline falls inside the hour after a delivery", async () => {
+    const task = await createTask({ title: "Lab report", dueAt: inHours(0.75) });
+    await scheduler.planPending();
+    await makeDue();
+    expect(await scheduler.deliverDue()).toBe(1);
+    await setPreferences({ windowStart: "00:01" });
+    expect(await scheduler.planPending()).toBe(1);
+    expect(await remindersFor(task.id)).toHaveLength(0);
+  });
+
+  it("plans again after the scheduler is stopped and restarted", async () => {
+    await scheduler.start(HOUR)();
+    const task = await createTask({ title: "Lab report", dueAt: inHours(30) });
+    const stop = scheduler.start(HOUR);
+    try {
+      await expect.poll(async () => (await remindersFor(task.id)).length, { timeout: 5000 }).toBe(1);
+    } finally {
+      await stop();
+    }
   });
 
   it("does not re-plan for a title change or a channel-only category change", async () => {

@@ -64,6 +64,7 @@ export class ReminderScheduler {
   ) {}
 
   start(intervalMs: number, stopTimeoutMs = 10_000): () => Promise<void> {
+    this.stopping = false;
     const handle = setInterval(() => void this.tick(), intervalMs);
     void this.tick();
     return async () => {
@@ -145,7 +146,12 @@ export class ReminderScheduler {
         [row.task_id],
       );
       const earliest = (last.rows[0]?.at?.getTime() ?? 0) + MIN_GAP_AFTER_DELIVERY_MS;
-      for (const reminder of reminders.filter((r) => r.at.getTime() >= earliest)) {
+      const kept = reminders.filter((r) => r.at.getTime() >= earliest);
+      const closest = reminders.reduce<PlannedReminder | undefined>((best, r) => (!best || r.at > best.at ? r : best), undefined);
+      if (kept.length === 0 && closest && earliest < row.due_at.getTime()) {
+        kept.push({ at: new Date(earliest), guidance: closest.guidance });
+      }
+      for (const reminder of kept) {
         await tx.query(
           "INSERT INTO reminders (task_id, user_id, scheduled_at, guidance, source) VALUES ($1, $2, $3, $4, $5)",
           [row.task_id, row.user_id, reminder.at, reminder.guidance, source],

@@ -92,6 +92,7 @@ function BrowserPermission() {
 
 function EndOfWindow({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const midnight = value === MIDNIGHT;
+  const [lastTime, setLastTime] = useState(midnight ? "21:00" : value);
   return (
     <div className="flex items-end gap-3">
       <label className="text-sm text-slate-600">
@@ -101,12 +102,15 @@ function EndOfWindow({ value, onChange }: { value: string; onChange: (value: str
           required={!midnight}
           disabled={midnight}
           value={midnight ? "" : value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            setLastTime(e.target.value);
+            onChange(e.target.value);
+          }}
           className={input}
         />
       </label>
       <label className="flex items-center gap-1.5 pb-2 text-xs text-slate-600">
-        <input type="checkbox" checked={midnight} onChange={(e) => onChange(e.target.checked ? MIDNIGHT : "21:00")} />
+        <input type="checkbox" checked={midnight} onChange={(e) => onChange(e.target.checked ? MIDNIGHT : lastTime)} />
         Until midnight
       </label>
     </div>

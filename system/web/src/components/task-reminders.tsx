@@ -14,7 +14,7 @@ export function TaskReminders({ taskId, dueAt, planKey }: { taskId: string; dueA
   const overdue = dueAt !== null && new Date(dueAt).getTime() <= mountedAt;
 
   useEffect(() => {
-    if (!dueAt || overdue) return;
+    if (!dueAt) return;
     let active = true;
     const load = () =>
       api<{ reminders: ScheduledReminder[] }>(`/api/reminders?taskId=${taskId}`)
@@ -30,12 +30,14 @@ export function TaskReminders({ taskId, dueAt, planKey }: { taskId: string; dueA
       active = false;
       clearInterval(poll);
     };
-  }, [taskId, dueAt, overdue, planKey]);
+  }, [taskId, dueAt, planKey]);
 
   if (!dueAt) return null;
-  if (overdue) return <p className="text-xs text-slate-500">The deadline has passed, so no more reminders are planned.</p>;
   if (failed) return <p className="text-xs text-slate-500">Couldn’t load reminders.</p>;
   if (!reminders) return null;
+  if (reminders.length === 0 && overdue) {
+    return <p className="text-xs text-slate-500">The deadline has passed, so no more reminders are planned.</p>;
+  }
   if (reminders.length === 0) {
     return (
       <p className="text-xs text-slate-500">
