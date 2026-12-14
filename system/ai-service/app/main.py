@@ -8,6 +8,7 @@ from .config import Settings, get_settings
 from .llm import OpenAIAssistant
 from .priority import priority_score
 from .recommend import recommend_with_rules
+from .reminders import reminders_with_rules
 from .rules import parse_with_rules
 from .schemas import (
     ParsedTask,
@@ -16,6 +17,8 @@ from .schemas import (
     PriorityResponse,
     RecommendRequest,
     RecommendResponse,
+    ReminderRequest,
+    ReminderResponse,
 )
 
 logger = logging.getLogger("taps.ai")
@@ -74,6 +77,19 @@ async def recommend(
         except Exception:
             logger.exception("LLM recommendation failed; using rule-based rationales")
     return recommend_with_rules(request)
+
+
+@app.post("/v1/reminders", response_model=ReminderResponse, dependencies=[Depends(require_internal_token)])
+async def reminders(
+    request: ReminderRequest,
+    llm: Annotated[OpenAIAssistant | None, Depends(get_llm)],
+) -> ReminderResponse:
+    if llm is not None:
+        try:
+            return await llm.reminders(request)
+        except Exception:
+            logger.exception("LLM reminder planning failed; using rule-based reminders")
+    return reminders_with_rules(request)
 
 
 @app.post("/v1/priority", response_model=PriorityResponse, dependencies=[Depends(require_internal_token)])

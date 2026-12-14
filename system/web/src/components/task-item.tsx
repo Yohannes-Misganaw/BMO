@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { TaskReminders } from "@/components/task-reminders";
 import { formatDue, formatMinutes, isOverdue, priorityLevel, recurrenceLabel } from "@/lib/format";
 import type { Subtask, Task } from "@/lib/types";
 
@@ -129,6 +130,15 @@ export function TaskItem({
 
       {expanded && (
         <div className="ml-7 mt-3">
+          {!task.isCompleted && (
+            <div className="mb-2">
+              <TaskReminders
+                taskId={task.id}
+                dueAt={task.dueAt}
+                planKey={`${task.dueAt}|${task.categoryId}|${task.importance}|${task.estimatedMinutes}|${task.priorityScore}`}
+              />
+            </div>
+          )}
           <ol className="space-y-1" aria-busy={stepBusy}>
             {task.subtasks.map((step, index) => (
               <li key={step.id} className="group/step flex items-center gap-2 text-sm">

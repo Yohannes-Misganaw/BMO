@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import datetime, time
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def check_timezone(value: str) -> str:
@@ -90,4 +90,50 @@ class RecommendItem(BaseModel):
 
 class RecommendResponse(BaseModel):
     items: list[RecommendItem]
+    source: Literal["openai", "rules"]
+
+
+class ReminderTask(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    due_at: datetime
+    estimated_minutes: int | None = Field(default=None, gt=0)
+    importance: int = Field(ge=1, le=5)
+    priority_score: float = Field(ge=0, le=100)
+    category: str = Field(min_length=1, max_length=50)
+
+    _due = field_validator("due_at")(check_aware)
+
+
+class ReminderRequest(BaseModel):
+    now: datetime
+    timezone: str = "UTC"
+    task: ReminderTask
+    window_start: time
+    window_end: time
+    max_reminders: int = Field(ge=1, le=5)
+
+    _timezone = field_validator("timezone")(check_timezone)
+    _now = field_validator("now")(check_aware)
+
+    @field_validator("window_start", "window_end")
+    @classmethod
+    def local_time(cls, value: time) -> time:
+        if value.tzinfo is not None:
+            raise ValueError("window times are local and must not include a UTC offset")
+        return value
+
+    @model_validator(mode="after")
+    def window_in_order(self) -> "ReminderRequest":
+        if self.window_start >= self.window_end:
+            raise ValueError("window_start must be before window_end")
+        return self
+
+
+class PlannedReminder(BaseModel):
+    at: datetime
+    guidance: str | None = None
+
+
+class ReminderResponse(BaseModel):
+    reminders: list[PlannedReminder]
     source: Literal["openai", "rules"]

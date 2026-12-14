@@ -10,6 +10,8 @@ import {
   type ParsedTask,
   type Recommendation,
   type RecommendRequest,
+  type ReminderPlan,
+  type ReminderPlanRequest,
 } from "../src/modules/ai/client.js";
 
 export class FakeAiClient implements AiClient {
@@ -27,6 +29,9 @@ export class FakeAiClient implements AiClient {
   priorityCalls = 0;
   recommendMode: "reverse" | "down" | "unknown-id" = "reverse";
   recommendCalls = 0;
+  reminderMode: "one-hour-before" | "down" = "one-hour-before";
+  reminderCalls: ReminderPlanRequest[] = [];
+  duringReminderPlan: (() => Promise<void>) | null = null;
 
   async parse(): Promise<ParsedTask> {
     if (!this.available) throw new AiUnavailableError("down");
@@ -45,6 +50,18 @@ export class FakeAiClient implements AiClient {
     const items = [...input.tasks].reverse().map((t) => ({ id: t.id, rationale: `Because ${t.title}.` }));
     if (this.recommendMode === "unknown-id") items[0] = { id: "not-a-task", rationale: "?" };
     return { items, source: "openai" };
+  }
+
+  async planReminders(input: ReminderPlanRequest): Promise<ReminderPlan> {
+    this.reminderCalls.push(input);
+    if (!this.available || this.reminderMode === "down") throw new AiUnavailableError("down");
+    if (this.duringReminderPlan) await this.duringReminderPlan();
+    const due = new Date(input.task.dueAt).getTime();
+    const at = Math.max(due - 3_600_000, new Date(input.now).getTime() + 60_000);
+    return {
+      reminders: at < due ? [{ at: new Date(at).toISOString(), guidance: `Start on ${input.task.title}.` }] : [],
+      source: "openai",
+    };
   }
 }
 
