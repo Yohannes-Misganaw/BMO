@@ -30,6 +30,11 @@ export class SubtaskService {
   ): Promise<void> {
     await withTransaction(this.db, async (tx) => {
       await this.lockTask(tx, userId, taskId);
+      const now = { at: new Date().toISOString(), by: null };
+      const stamps: FieldTimes = {
+        ...(input.title !== undefined && { title: now }),
+        ...(input.isCompleted !== undefined && { isCompleted: now }),
+      };
       const result = await tx.query(
         `UPDATE subtasks SET
            title = COALESCE($3, title),
@@ -38,9 +43,10 @@ export class SubtaskService {
              WHEN $4::boolean IS NULL OR $4 = is_completed THEN completed_at
              WHEN $4 THEN now()
              ELSE NULL
-           END
+           END,
+           field_times = field_times || $5::jsonb
          WHERE task_id = $1 AND subtask_id = $2`,
-        [taskId, subtaskId, input.title ?? null, input.isCompleted ?? null],
+        [taskId, subtaskId, input.title ?? null, input.isCompleted ?? null, JSON.stringify(stamps)],
       );
       if (!result.rowCount) throw notFound("Step not found");
       await this.touch(tx, taskId);
@@ -76,7 +82,7 @@ export class SubtaskService {
          WHERE s.task_id = $1 AND s.subtask_id = u.id`,
         [taskId, orderedIds],
       );
-      await this.touch(tx, taskId);
+      await this.saveOrderTime(tx, taskId, { at: new Date().toISOString(), by: null });
     });
   }
 
@@ -143,9 +149,8 @@ export class SubtaskService {
         );
         await this.touch(tx, taskId);
       }
-      return Object.keys(lost).length
-        ? [{ field: "step", winner: "other-device", kept: current, lost: { ...current, ...lost } }]
-        : [];
+      const kept = { ...current, ...accepted };
+      return Object.keys(lost).length ? [{ field: "step", winner: "other-device", kept, lost: { ...kept, ...lost } }] : [];
     });
   }
 
@@ -175,10 +180,7 @@ export class SubtaskService {
          WHERE s.subtask_id = o.subtask_id`,
         [taskId, [...new Set(orderedIds)]],
       );
-      await tx.query("UPDATE tasks SET field_times = field_times || $2::jsonb, updated_at = now() WHERE task_id = $1", [
-        taskId,
-        JSON.stringify({ stepOrder: stampAfter(stored, edit) }),
-      ]);
+      await this.saveOrderTime(tx, taskId, stampAfter(stored, edit));
       return [];
     });
   }
@@ -190,6 +192,13 @@ export class SubtaskService {
     ]);
     if (!task.rows[0]) throw notFound("Task not found");
     return task.rows[0];
+  }
+
+  private async saveOrderTime(tx: DbClient, taskId: string, stepOrder: FieldTimes[string]): Promise<void> {
+    await tx.query("UPDATE tasks SET field_times = field_times || $2::jsonb, updated_at = now() WHERE task_id = $1", [
+      taskId,
+      JSON.stringify({ stepOrder }),
+    ]);
   }
 
   private async touch(tx: DbClient, taskId: string): Promise<void> {

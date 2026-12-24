@@ -40,7 +40,7 @@ export class AiTaskQueue {
     await this.announce(taskId);
   }
 
-  async run(batchSize: number): Promise<number> {
+  async run(batchSize: number, signal?: AbortSignal): Promise<number> {
     const claimed = await this.db.query<QueuedTask>(
       `UPDATE ai_task_queue q SET next_attempt_at = now() + $2::interval, attempts = q.attempts + 1
        FROM (
@@ -59,6 +59,7 @@ export class AiTaskQueue {
     );
     let finished = 0;
     for (const item of claimed.rows) {
+      if (signal?.aborted) break;
       if (await this.process(item)) finished += 1;
     }
     return finished;

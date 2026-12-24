@@ -31,7 +31,7 @@ export function saveTokens(tokens: Tokens | null): void {
   else window.localStorage.removeItem(STORAGE_KEY);
 }
 
-type Refresh = "renewed" | "signed-out" | "unreachable";
+type Refresh = "renewed" | "signed-out" | "unreachable" | "failed";
 
 let refreshInFlight: Promise<Refresh> | null = null;
 
@@ -45,11 +45,12 @@ async function renewTokens(used: Tokens): Promise<Refresh> {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ refreshToken: stored.refreshToken }),
     });
+    if (loadTokens()?.refreshToken !== stored.refreshToken) return loadTokens() ? "renewed" : "signed-out";
     if (res.status === 401 || res.status === 403) {
       saveTokens(null);
       return "signed-out";
     }
-    if (!res.ok) return "unreachable";
+    if (!res.ok) return "failed";
     const body = (await res.json()) as AuthResponse;
     saveTokens({ accessToken: body.accessToken, refreshToken: body.refreshToken });
     return "renewed";
@@ -93,6 +94,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   if (res.status === 401 && tokens) {
     const refresh = await refreshTokens(tokens);
     if (refresh === "unreachable") throw unreachable();
+    if (refresh === "failed") throw new ApiError(503, "refresh_failed", "The server has a problem right now. Try again soon.");
     if (refresh === "renewed") res = await request(path, init, loadTokens()?.accessToken);
   }
   if (!res.ok) throw await toApiError(res);

@@ -46,8 +46,9 @@ function useDailyPlan() {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const tried = useRef(false);
+  const lastPlan = useRef<Promise<void>>(Promise.resolve());
 
-  const regenerate = useCallback(async () => {
+  const plan = useCallback(async () => {
     setGenerating(true);
     try {
       await api("/api/recommendations/daily", { method: "POST" });
@@ -59,6 +60,11 @@ function useDailyPlan() {
       setGenerating(false);
     }
   }, []);
+
+  const regenerate = useCallback(() => {
+    lastPlan.current = lastPlan.current.then(plan);
+    return lastPlan.current;
+  }, [plan]);
 
   useEffect(() => {
     let active = true;
@@ -232,7 +238,7 @@ export function DashboardOverview({
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="text-sm font-semibold text-slate-900">Upcoming</h2>
+          <h2 className="text-sm font-semibold text-slate-900">Next deadlines</h2>
           {upcoming.length === 0 ? (
             <p className="mt-3 text-sm text-slate-600">No upcoming deadlines.</p>
           ) : (

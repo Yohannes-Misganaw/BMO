@@ -28,7 +28,7 @@ export function makeTask(change: Partial<Task> & { id: string }): Task {
     priorityScore: 50,
     priorityOverridden: false,
     categoryId: "c-personal",
-    categoryName: "Personal",
+    categoryName: CATEGORIES.find((c) => c.id === (change.categoryId ?? "c-personal"))!.name,
     categoryOverridden: false,
     isCompleted: false,
     completedAt: null,

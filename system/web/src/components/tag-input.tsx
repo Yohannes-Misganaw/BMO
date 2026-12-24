@@ -3,6 +3,8 @@
 import { useId, useState } from "react";
 
 const MAX_SUGGESTIONS = 6;
+export const MAX_TAGS = 20;
+export const MAX_TAG_LENGTH = 50;
 
 export const splitTags = (text: string): string[] =>
   text

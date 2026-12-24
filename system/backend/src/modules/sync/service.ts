@@ -42,6 +42,8 @@ type ChangeOf<T extends Change["type"]> = Extract<Change, { type: T }>;
 const APPLIED: Outcome = { status: "applied" };
 
 export class SyncService {
+  private readonly turns = new Map<string, Promise<unknown>>();
+
   constructor(
     private readonly db: Db,
     private readonly ai: AiClient,
@@ -52,7 +54,9 @@ export class SyncService {
   ) {}
 
   async sync(userId: string, timezone: string, request: SyncRequest): Promise<SyncResponse> {
-    const results = await this.applyAll(userId, timezone, request);
+    const results = request.changes.length
+      ? await this.inTurn(userId, () => this.applyAll(userId, timezone, request))
+      : [];
     if (results.length) await this.score(userId);
 
     const cursor = readCursor(request.cursor);
@@ -84,6 +88,16 @@ export class SyncService {
     };
   }
 
+  private async inTurn<T>(userId: string, work: () => Promise<T>): Promise<T> {
+    const turn = (this.turns.get(userId) ?? Promise.resolve()).then(work, work);
+    this.turns.set(userId, turn);
+    try {
+      return await turn;
+    } finally {
+      if (this.turns.get(userId) === turn) this.turns.delete(userId);
+    }
+  }
+
   private async latestCompleteXid(previous: string | null): Promise<{ xid: string; reachable: boolean }> {
     const result = await this.db.query<{ xid: string; reachable: boolean }>(
       `SELECT x::text AS xid, ($1::text IS NULL OR $1::text::xid8 <= x) AS reachable
@@ -103,7 +117,6 @@ export class SyncService {
   }
 
   private async applyAll(userId: string, timezone: string, request: SyncRequest): Promise<ChangeResult[]> {
-    if (!request.changes.length) return [];
     const done = await this.db.query<{ operation_id: string; result: ChangeResult }>(
       "SELECT operation_id, result FROM sync_operations WHERE user_id = $1 AND operation_id = ANY($2::uuid[])",
       [userId, request.changes.map((c) => c.id)],
@@ -199,7 +212,10 @@ export class SyncService {
   }
 
   private async create(userId: string, change: ChangeOf<"task.create">, edit: Edit): Promise<Outcome> {
-    if (await this.tasks.getWithTimes(userId, change.taskId)) return APPLIED;
+    if (await this.tasks.getWithTimes(userId, change.taskId)) {
+      if (change.interpret) await this.queue.add(change.taskId, "interpret", change.interpret, edit.at);
+      return APPLIED;
+    }
     const missing = await this.missing(userId, change.taskId);
     if (missing.status === "gone") return APPLIED;
 
@@ -237,7 +253,7 @@ export class SyncService {
       }
       const merged = mergeFields(task, times, fields, edit);
       overwritten.push(...merged.overwritten);
-      const outcome: Outcome = { status: "applied", title: task.title, overwritten };
+      const outcome: Outcome = { status: "applied", title: merged.accepted.title ?? task.title, overwritten };
       if (!Object.keys(merged.accepted).length) return outcome;
 
       const { categoryId, importance, priorityScore } = merged.accepted;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { TagInput, splitTags } from "@/components/tag-input";
+import { MAX_TAG_LENGTH, MAX_TAGS, splitTags, TagInput } from "@/components/tag-input";
 import { fromLocalInputValue, IMPORTANCE_LABELS, priorityLevel, toLocalInputValue } from "@/lib/format";
 import { AUTO_CATEGORY, type TaskDraft } from "@/lib/local/draft";
 import type { Category, RecurrenceUnit, Suggestion } from "@/lib/types";
@@ -42,7 +42,8 @@ export function TaskEditor({
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(initial);
-  const [tagText, setTagText] = useState(initial.tags.join(", "));
+  const initialTagText = initial.tags.join(", ");
+  const [tagText, setTagText] = useState(initialTagText);
   const [stepsText, setStepsText] = useState(initial.subtasks.join("\n"));
   const [intervalText, setIntervalText] = useState(String(initial.recurrence?.interval ?? 1));
   const [busy, setBusy] = useState(false);
@@ -71,12 +72,17 @@ export function TaskEditor({
       setError(`Step ${longStep + 1} is longer than ${MAX_STEP_LENGTH} characters. Shorten it or split it into two.`);
       return;
     }
+    const tags = tagText === initialTagText ? initial.tags : splitTags(tagText);
+    if (tags.length > MAX_TAGS || tags.some((t) => t.length > MAX_TAG_LENGTH)) {
+      setError(`Use at most ${MAX_TAGS} tags of up to ${MAX_TAG_LENGTH} characters.`);
+      return;
+    }
     const recurrence = draft.recurrence ? { ...draft.recurrence, interval: clampInterval(intervalText) } : null;
     setBusy(true);
     setError(null);
     try {
       const title = draft.title.trim();
-      await onSave({ ...draft, title, description: draft.description?.trim() || null, recurrence, tags: splitTags(tagText), subtasks });
+      await onSave({ ...draft, title, description: draft.description?.trim() || null, recurrence, tags, subtasks });
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

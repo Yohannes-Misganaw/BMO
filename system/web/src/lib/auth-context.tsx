@@ -34,8 +34,12 @@ function rememberedUser(): User | null {
 }
 
 function rememberUser(user: User | null): void {
-  if (user) window.localStorage.setItem(USER_KEY, JSON.stringify(user));
-  else window.localStorage.removeItem(USER_KEY);
+  try {
+    if (user) window.localStorage.setItem(USER_KEY, JSON.stringify(user));
+    else window.localStorage.removeItem(USER_KEY);
+  } catch (error) {
+    console.error("Could not remember the user on this device", error);
+  }
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -68,10 +72,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const opened = new LocalStore(userId, {
         onUser: setUser,
         onSignedOut: () => {
-          const unsent = opened.getSnapshot().pending;
+          const { pending: unsent, durable } = opened.getSnapshot();
+          const changes = `${unsent} unsent ${unsent === 1 ? "change" : "changes"}`;
           setFlash(
             unsent
-              ? `You were signed out. ${unsent} unsent ${unsent === 1 ? "change is" : "changes are"} kept on this device until you sign in again.`
+              ? durable
+                ? `You were signed out. ${changes} ${unsent === 1 ? "is" : "are"} kept on this device until you sign in again.`
+                : `You were signed out. ${changes} could not be kept, because this browser does not let TaPS store tasks.`
               : "You were signed out. Sign in to continue.",
           );
           void forget();

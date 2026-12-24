@@ -49,16 +49,16 @@ function Tasks({ user }: { user: User }) {
   const waiting = useRef<Task | null>(null);
 
   const present = useMemo(() => {
-    if (!removing) return [...tasks.values()];
-    return [...tasks.values()].filter((t) => t.id !== removing.id);
+    if (!removing) return tasks;
+    return new Map([...tasks].filter(([id]) => id !== removing.id));
   }, [tasks, removing]);
   const shown = useMemo(
-    () => selectTasks(present, { view, search: query, filters, timezone: user.timezone, now }),
+    () => selectTasks(present.values(), { view, search: query, filters, timezone: user.timezone, now }),
     [present, view, query, filters, user.timezone, now],
   );
-  const counts = useMemo(() => countTasks(present, user.timezone, now), [present, user.timezone, now]);
-  const upcoming = useMemo(() => nextDeadlines(present, now, 5), [present, now]);
-  const anyDueSoon = useMemo(() => isAnyDueWithinWeek(present, now), [present, now]);
+  const counts = useMemo(() => countTasks(present.values(), user.timezone, now), [present, user.timezone, now]);
+  const upcoming = useMemo(() => nextDeadlines(present.values(), now, 5), [present, now]);
+  const anyDueSoon = useMemo(() => isAnyDueWithinWeek(present.values(), now), [present, now]);
   const tags = useMemo(() => tagsByUse(tasks.values()), [tasks]);
   const activeFilters = [filters.categoryId, filters.tag, filters.priority, filters.dueFrom, filters.dueTo].filter(Boolean).length;
 
@@ -131,7 +131,7 @@ function Tasks({ user }: { user: User }) {
   return (
     <>
       <div className="mb-10">
-        <DashboardOverview counts={counts} upcoming={upcoming} anyDueSoon={anyDueSoon} tasks={tasks} onToggle={toggle} onSelectView={choose} />
+        <DashboardOverview counts={counts} upcoming={upcoming} anyDueSoon={anyDueSoon} tasks={present} onToggle={toggle} onSelectView={choose} />
       </div>
 
       <h1 className="text-2xl font-semibold text-slate-900">What needs doing?</h1>

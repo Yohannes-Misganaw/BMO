@@ -73,6 +73,8 @@ export function QuickAdd({ knownTags, onSaved }: { knownTags: string[]; onSaved:
   async function saveForLater() {
     const input = text.trim();
     if (!input) return;
+    setOfferQueue(false);
+    setText("");
     await edit({
       type: "task.create",
       taskId: newId(),
@@ -80,8 +82,6 @@ export function QuickAdd({ knownTags, onSaved }: { knownTags: string[]; onSaved:
       steps: [],
       interpret: input,
     });
-    setOfferQueue(false);
-    setText("");
     onSaved("Saved. TaPS fills in the details when AI is available again.");
   }
 

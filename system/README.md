@@ -224,16 +224,17 @@ A scheduler in the backend runs every `REMINDER_TICK_MS` (30 s by default) and d
 
 Clients keep their own copy of the account's tasks, apply edits to it immediately and exchange changes through
 `POST /api/sync`. The web app stores the copy in IndexedDB, synchronizes every eight seconds while visible, and
-in a production build also opens without a connection through a service worker (`web/public/sw.js`). The daily
-plan and Insights show the last loaded version offline.
+in a production build also opens without a connection, after one visit online, through a service worker
+(`web/public/sw.js`). The daily plan and Insights show the last loaded version offline.
 
 ```json
 { "clientId": "<uuid kept by the device>", "sentAt": "<device clock>", "cursor": null, "changes": [] }
 ```
 
 The answer is `{ results, tasks, deleted, categories, user, reset, cursor, hasMore }`. Store `cursor` once
-`hasMore` is false and send it next time; `null` returns everything. `reset: true` means the tasks sent are the
-full set, so drop any others. A task may be sent more than once. A request holds at most 100 changes and 1 MB.
+`hasMore` is false and send it next time; `null` returns everything. `reset: true` means the pages up to and
+including the one with `hasMore: false` hold the full set, so drop any other task once that last page arrived. A
+task may be sent more than once. A request holds at most 100 changes and 1 MB.
 
 Every change has `id` (a new UUID, kept when resending), `at` (when the user made it), `taskId` and `type`:
 

@@ -1,5 +1,5 @@
 const VERSION = "taps-1";
-const PAGES = ["/", "/insights", "/settings", "/account", "/login"];
+const PAGES = ["/", "/insights", "/settings", "/account", "/login", "/register", "/forgot-password", "/reset-password"];
 const ASSET = /\/_next\/static\/[^"'\\\s)<>]+/g;
 
 async function precache() {

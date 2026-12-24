@@ -10,8 +10,12 @@ import type { Proposal, Task } from "@/lib/types";
 export function Recheck({ task, reason, onDone }: { task: Task; reason: string; onDone: (message?: string) => void }) {
   const { edit, online } = useLocalData();
   const [busy, setBusy] = useState(false);
-  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [answer, setAnswer] = useState<{ proposal: Proposal; about: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const { title, description, dueAt, estimatedMinutes } = task;
+  const question = JSON.stringify({ title, description, dueAt, estimatedMinutes });
+  const proposal = answer?.about === question ? answer.proposal : null;
 
   async function later() {
     await edit({ type: "task.evaluate", taskId: task.id, scope: "all" });
@@ -22,16 +26,15 @@ export function Recheck({ task, reason, onDone }: { task: Task; reason: string; 
     setBusy(true);
     setError(null);
     try {
-      const { title, description, dueAt, estimatedMinutes } = task;
       const res = await api<{ proposal: Proposal }>("/api/ai/evaluate", {
         method: "POST",
-        body: JSON.stringify({ title, description, dueAt, estimatedMinutes }),
+        body: question,
       });
       const { categoryId, importance } = res.proposal;
       if (categoryId === task.categoryId && importance === task.importance && !task.priorityOverridden) {
         onDone("Category and importance still fit.");
       } else {
-        setProposal(res.proposal);
+        setAnswer({ proposal: res.proposal, about: question });
       }
     } catch (err) {
       if (err instanceof ApiError && (err.status === 0 || err.status === 503)) await later();

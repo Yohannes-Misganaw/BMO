@@ -61,7 +61,8 @@ export function newTaskEdits(draft: TaskDraft): Edit[] {
   return automatic ? [create, { type: "task.evaluate", taskId, scope: "category" }] : [create];
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const comparable = (value: unknown) => JSON.stringify(Array.isArray(value) ? [...value].sort() : value);
+const same = (a: unknown, b: unknown) => comparable(a) === comparable(b);
 
 export function changedFields(before: TaskDraft, after: TaskDraft): Partial<TaskFields> {
   const names = Object.keys(after).filter((name) => name !== "subtasks") as Exclude<keyof TaskDraft, "subtasks">[];

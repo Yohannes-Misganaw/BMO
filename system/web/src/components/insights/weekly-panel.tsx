@@ -87,7 +87,9 @@ export function WeeklyPanel() {
         setReview(r.review);
         setPrefs(p.preferences);
         if (r.review && !r.review.readAt && !savedAt) {
-          void api(`/api/insights/weekly-review/${r.review.id}/read`, { method: "POST" }).catch(() => undefined);
+          void api(`/api/insights/weekly-review/${r.review.id}/read`, { method: "POST" })
+            .then(() => Promise.all([cachedApi("/api/insights/weekly-review"), cachedApi("/api/dashboard")]))
+            .catch(() => undefined);
         }
       })
       .catch((err: Error) => setError(err.message));

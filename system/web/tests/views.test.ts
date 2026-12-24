@@ -36,7 +36,7 @@ describe("choosing tasks", () => {
   const tasks: Task[] = [
     makeTask({ id: "late", dueAt: hours(-5), priorityScore: 90, tags: ["Exam"] }),
     makeTask({ id: "tonight", dueAt: hours(11), priorityScore: 60 }),
-    makeTask({ id: "midnight", dueAt: hours(12), priorityScore: 30 }),
+    makeTask({ id: "midnight", dueAt: hours(12), priorityScore: 30, description: "Calculator needed" }),
     makeTask({ id: "far", dueAt: hours(24 * 9), priorityScore: 10, categoryId: "c-academic" }),
     makeTask({ id: "someday", title: "Buy exam pens", priorityScore: 20 }),
     makeTask({ id: "older", isCompleted: true, completedAt: hours(-30) }),
@@ -70,6 +70,7 @@ describe("choosing tasks", () => {
   it("searches titles, tags and descriptions, best match first", () => {
     expect(pick("all", {}, "EXAM")).toEqual(["someday", "late"]);
     expect(pick("all", {}, "exam pens")).toEqual(["someday"]);
+    expect(pick("all", {}, "calculator")).toEqual(["midnight"]);
     expect(pick("all", {}, "nothing")).toEqual([]);
   });
 

@@ -43,7 +43,7 @@ export function SyncNotices() {
   const { notices, dismiss, durable } = useLocalData();
   if (!notices.length && durable) return null;
   return (
-    <section aria-label="Changes from your other devices" className="mb-6 space-y-2">
+    <section aria-label="Synchronization messages" className="mb-6 space-y-2">
       {!durable && (
         <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
           This browser does not let TaPS store tasks. Keep this page open until your changes show as saved.

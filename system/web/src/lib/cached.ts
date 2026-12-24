@@ -2,9 +2,12 @@ import { api, ApiError } from "./api";
 
 const PREFIX = "taps.cache.";
 
+let generation = 0;
+
 export type Cached<T> = { data: T; savedAt: string | null };
 
 export function clearCache(): void {
+  generation += 1;
   try {
     Object.keys(window.localStorage)
       .filter((key) => key.startsWith(PREFIX))
@@ -15,10 +18,11 @@ export function clearCache(): void {
 }
 
 export async function cachedApi<T>(path: string): Promise<Cached<T>> {
+  const startedIn = generation;
   try {
     const data = await api<T>(path);
     try {
-      window.localStorage.setItem(PREFIX + path, JSON.stringify({ data, savedAt: new Date().toISOString() }));
+      if (startedIn === generation) window.localStorage.setItem(PREFIX + path, JSON.stringify({ data, savedAt: new Date().toISOString() }));
     } catch {
       return { data, savedAt: null };
     }

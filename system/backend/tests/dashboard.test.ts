@@ -170,6 +170,7 @@ describe("daily recommendation", () => {
 
   it("is due again when an empty plan is overtaken by a task due this week", async () => {
     const due = async () => (await request(ctx.app).get("/api/recommendations/daily").set(auth()).expect(200)).body.due;
+    await request(ctx.app).patch("/api/preferences").set(auth()).send({ dailyRecommendationTime: "00:00" }).expect(200);
     await generate();
     await createTask({ title: "Someday" });
     await createTask({ title: "Next month", dueAt: inHours(30 * 24) });

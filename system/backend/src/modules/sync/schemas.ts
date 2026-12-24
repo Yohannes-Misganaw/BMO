@@ -17,13 +17,18 @@ export const changeSchema = z.discriminatedUnion("type", [
     steps: z.array(z.object({ id, title: subtaskTitle })).max(MAX_SUBTASKS).default([]),
     interpret: z.string().trim().min(1).max(500).optional(),
   }),
-  z.object({
-    ...base,
-    type: z.literal("task.update"),
-    fields: editableFields.refine((v) => Object.keys(v).length > 0, "At least one field is required"),
-    fromEvaluation: z.boolean().default(false),
-    seen,
-  }),
+  z
+    .object({
+      ...base,
+      type: z.literal("task.update"),
+      fields: editableFields.refine((v) => Object.keys(v).length > 0, "At least one field is required"),
+      fromEvaluation: z.boolean().default(false),
+      seen,
+    })
+    .refine((v) => !v.fromEvaluation || (v.fields.categoryId && v.fields.importance && v.fields.priorityScore === undefined), {
+      path: ["fromEvaluation"],
+      message: "Accepting an evaluation needs its category and importance, without a score",
+    }),
   z.object({ ...base, type: z.literal("task.evaluate"), scope: z.enum(["all", "category"]).default("all") }),
   z.object({ ...base, type: z.literal("task.delete"), seen }),
   z.object({ ...base, type: z.literal("step.add"), stepId: id, title: subtaskTitle }),

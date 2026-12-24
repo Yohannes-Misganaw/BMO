@@ -41,8 +41,8 @@ const stopJobs = [
   startJob("Heartbeat", MINUTE_MS / 2, () => recordHeartbeat(db)),
   startJob("Account maintenance", 60 * MINUTE_MS, () => purgeExpiredAccounts(db)),
   startJob("Weekly reviews", MINUTE_MS, () => weekly.generateDue(50)),
-  startJob("Queued AI requests", 5000, async () => {
-    if (await aiQueue.run(20)) await rescoreStaleTasks(db, ai);
+  startJob("Queued AI requests", 5000, async (signal) => {
+    if ((await aiQueue.run(20, signal)) && !signal.aborted) await rescoreStaleTasks(db, ai);
   }),
   startJob("Priority refresh", 5 * MINUTE_MS, () => rescoreStaleTasks(db, ai)),
 ];
