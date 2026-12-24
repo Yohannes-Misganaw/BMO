@@ -80,6 +80,10 @@ export class FakeAiClient implements AiClient {
     return { summary: "A steady week.", suggestions: ["Start early."], source: "openai" };
   }
 
+  async health(): Promise<{ llm: boolean } | null> {
+    return this.available ? { llm: true } : null;
+  }
+
   async planReminders(input: ReminderPlanRequest): Promise<ReminderPlan> {
     this.reminderCalls.push(input);
     if (!this.available || this.reminderMode === "down") throw new AiUnavailableError("down");
@@ -114,6 +118,11 @@ export async function setup(): Promise<TestContext> {
 
 export async function resetDb(db: Db): Promise<void> {
   await db.query("DELETE FROM users");
+  await db.query("DELETE FROM admin_actions");
+  await db.query("DELETE FROM ai_quota_limits");
+  await db.query("DELETE FROM error_logs");
+  await db.query("DELETE FROM ai_provider_calls");
+  await db.query("DELETE FROM service_heartbeats");
 }
 
 let counter = 0;

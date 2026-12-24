@@ -28,10 +28,12 @@ from .schemas import (
     WeeklyReviewRequest,
     WeeklyReviewResponse,
 )
+from .usage import UsageHeaderMiddleware
 
 logger = logging.getLogger("taps.ai")
 
 app = FastAPI(title="TaPS AI Service", version="0.1.0")
+app.add_middleware(UsageHeaderMiddleware)
 
 
 def require_internal_token(

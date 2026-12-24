@@ -3,8 +3,10 @@ import express, { type Express } from "express";
 import helmet from "helmet";
 import type { Config } from "./config.js";
 import type { Db } from "./db/pool.js";
-import { createAuthMiddleware } from "./middleware/auth.js";
+import { createAuthMiddleware, requireAdmin } from "./middleware/auth.js";
 import { errorHandler, notFoundHandler } from "./middleware/errors.js";
+import { storeErrorsIn } from "./lib/report-error.js";
+import { adminRoutes } from "./modules/admin/routes.js";
 import type { AiClient } from "./modules/ai/client.js";
 import { AiQuota } from "./modules/ai/quota.js";
 import { aiRoutes } from "./modules/ai/routes.js";
@@ -36,6 +38,7 @@ export function createQuota(db: Db, config: Config): AiQuota {
 }
 
 export function createApp({ config, db, ai, mailer }: AppDeps): Express {
+  storeErrorsIn(db);
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
@@ -57,6 +60,15 @@ export function createApp({ config, db, ai, mailer }: AppDeps): Express {
   app.use("/api/data", requireAuth, dataRoutes(new DataService(db, taskService)));
   app.use(express.json({ limit: "1mb" }));
   app.use("/api/auth", authRoutes(authService, requireAuth));
+  app.use(
+    "/api/admin",
+    requireAuth,
+    requireAdmin,
+    adminRoutes(db, ai, quota, {
+      inputPerMillion: config.OPENAI_INPUT_PRICE_PER_MILLION,
+      outputPerMillion: config.OPENAI_OUTPUT_PRICE_PER_MILLION,
+    }),
+  );
   app.use("/api/tasks", requireAuth, taskRoutes(taskService, new SubtaskService(db)));
   app.use("/api/tags", requireAuth, tagRoutes(taskService));
   app.use("/api/categories", requireAuth, categoryRoutes(db));

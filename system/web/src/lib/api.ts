@@ -59,27 +59,31 @@ async function refreshTokens(): Promise<boolean> {
   return refreshInFlight;
 }
 
-async function send(path: string, init: RequestInit, retry = true): Promise<Response> {
-  const tokens = loadTokens();
+export async function request(path: string, init: RequestInit, accessToken: string | undefined): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
-  if (tokens) headers.set("authorization", `Bearer ${tokens.accessToken}`);
+  if (accessToken) headers.set("authorization", `Bearer ${accessToken}`);
 
-  let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { ...init, headers });
+    return await fetch(`${API_URL}${path}`, { ...init, headers });
   } catch {
     throw new ApiError(0, "network_error", "Cannot reach the server. Check your connection.");
   }
+}
 
-  if (res.status === 401 && retry && tokens && (await refreshTokens())) {
-    return send(path, init, false);
+export async function toApiError(res: Response): Promise<ApiError> {
+  const body = await res.json().catch(() => ({}));
+  const error = (body as { error?: { code?: string; message?: string; details?: unknown } }).error;
+  return new ApiError(res.status, error?.code ?? "error", describe(error, res.status), error?.details);
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
+  const tokens = loadTokens();
+  let res = await request(path, init, tokens?.accessToken);
+  if (res.status === 401 && tokens && (await refreshTokens())) {
+    res = await request(path, init, loadTokens()?.accessToken);
   }
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    const error = (body as { error?: { code?: string; message?: string; details?: unknown } }).error;
-    throw new ApiError(res.status, error?.code ?? "error", describe(error, res.status), error?.details);
-  }
+  if (!res.ok) throw await toApiError(res);
   return res;
 }
 

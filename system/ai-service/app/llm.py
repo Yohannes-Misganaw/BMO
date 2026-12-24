@@ -20,6 +20,7 @@ from .schemas import (
     WeeklyReviewRequest,
     WeeklyReviewResponse,
 )
+from .usage import add_usage
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +170,8 @@ class OpenAIAssistant:
             response_format={"type": "json_schema", "json_schema": schema},
             temperature=temperature,
         )
+        if completion.usage:
+            add_usage(completion.usage.prompt_tokens, completion.usage.completion_tokens)
         content = completion.choices[0].message.content
         if not content:
             raise ValueError("empty completion")

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Panel } from "@/components/ui";
+import { Panel, Tile } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatLead } from "@/lib/format";
 import type { Stats, StatsPeriod } from "@/lib/types";
@@ -11,16 +11,6 @@ const PERIODS: { id: StatsPeriod; label: string }[] = [
   { id: "week", label: "Last 7 days" },
   { id: "month", label: "Last 30 days" },
 ];
-
-function Tile({ label, value, detail }: { label: string; value: string | number; detail?: string }) {
-  return (
-    <div className="rounded-lg border border-slate-200 px-3 py-2.5">
-      <p className="text-xs text-slate-600">{label}</p>
-      <p className="text-2xl font-semibold text-slate-900">{value}</p>
-      {detail && <p className="text-xs text-slate-500">{detail}</p>}
-    </div>
-  );
-}
 
 function comparison(stats: Stats): string {
   const change = stats.totals.completed - stats.totals.previousCompleted;
@@ -89,7 +79,12 @@ export function StatsPanel() {
           </div>
           <div>
             <h3 className="mb-3 text-sm font-medium text-slate-900">Completed per day</h3>
-            <DailyBars days={stats.days} />
+            <DailyBars
+              days={stats.days.map((d) => ({ date: d.date, count: d.completed }))}
+              label="Completed tasks per day"
+              column="Completed"
+              noun="task"
+            />
           </div>
           <div>
             <h3 className="text-sm font-medium text-slate-900">Completion rate by category</h3>

@@ -43,6 +43,7 @@ const USER_COLUMNS = `u.user_id, u.username, u.email, u.password_hash, u.display
   to_char(u.work_end, 'HH24:MI') AS work_end, u.avatar_updated_at, u.created_at`;
 
 export const DELETION_DELAY_DAYS = 29;
+const ADMIN_SESSION_HOURS = 12;
 const RESET_TOKEN_TTL = "1 hour";
 const MAX_RESET_EMAILS_PER_HOUR = 3;
 
@@ -114,15 +115,15 @@ export class AuthService {
     return this.issueSession(user, client);
   }
 
+  async adminLogin(identifier: string, password: string, client: ClientInfo): Promise<AuthResult> {
+    const user = await this.verifyCredentials(identifier, password);
+    if (user.role !== "admin") throw forbidden("This account does not have administrator access");
+    if (user.deletion_scheduled_at) throw forbidden("This account is scheduled for deletion");
+    return this.issueSession(user, client, true);
+  }
+
   async login(identifier: string, password: string, client: ClientInfo, restore = false): Promise<AuthResult> {
-    const result = await this.db.query<UserRow>(
-      `SELECT ${USER_COLUMNS} FROM users u WHERE lower(email) = lower($1) OR lower(username) = lower($1) LIMIT 1`,
-      [identifier],
-    );
-    const user = result.rows[0];
-    const passwordOk = await bcrypt.compare(password, user?.password_hash ?? this.dummyHash);
-    if (!user || !passwordOk) throw unauthorized("Invalid credentials");
-    if (user.account_status === "suspended") throw forbidden("Account is suspended");
+    const user = await this.verifyCredentials(identifier, password);
     if (user.deletion_scheduled_at) {
       if (user.deletion_scheduled_at <= new Date()) throw unauthorized("Invalid credentials");
       if (!restore) {
@@ -338,17 +339,30 @@ export class AuthService {
     }
   }
 
-  private async issueSession(user: UserRow, client: ClientInfo): Promise<AuthResult> {
+  private async verifyCredentials(identifier: string, password: string): Promise<UserRow> {
+    const result = await this.db.query<UserRow>(
+      `SELECT ${USER_COLUMNS} FROM users u WHERE lower(email) = lower($1) OR lower(username) = lower($1) LIMIT 1`,
+      [identifier],
+    );
+    const user = result.rows[0];
+    const passwordOk = await bcrypt.compare(password, user?.password_hash ?? this.dummyHash);
+    if (!user || !passwordOk) throw unauthorized("Invalid credentials");
+    if (user.account_status === "suspended") throw forbidden("Account is suspended");
+    return user;
+  }
+
+  private async issueSession(user: UserRow, client: ClientInfo, admin = false): Promise<AuthResult> {
     const refreshToken = generateToken();
     const session = await this.db.query<{ session_id: string }>(
-      `INSERT INTO sessions (user_id, refresh_token_hash, device_info, ip_address, expires_at)
-       VALUES ($1, $2, $3, $4, now() + make_interval(days => $5)) RETURNING session_id`,
+      `INSERT INTO sessions (user_id, refresh_token_hash, device_info, ip_address, expires_at, is_admin)
+       VALUES ($1, $2, $3, $4, now() + make_interval(hours => $5), $6) RETURNING session_id`,
       [
         user.user_id,
         hashToken(refreshToken),
         client.deviceInfo?.slice(0, 255) ?? null,
         client.ipAddress ?? null,
-        this.config.REFRESH_TOKEN_TTL_DAYS,
+        admin ? ADMIN_SESSION_HOURS : this.config.REFRESH_TOKEN_TTL_DAYS * 24,
+        admin,
       ],
     );
     return {

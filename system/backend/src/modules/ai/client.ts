@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { reportError } from "../../lib/report-error.js";
+import { type ProviderUsage, readProviderUsage } from "./usage.js";
 
 export type ParseRequest = { text: string; now: string; timezone: string; categories: string[] };
 
@@ -122,7 +124,11 @@ export interface AiClient {
   evaluate(input: EvaluateRequest): Promise<Evaluation>;
   scorePriorities(input: PriorityBatchRequest): Promise<Map<string, number>>;
   weeklyReview(input: WeeklyReviewRequest): Promise<WeeklyAdvice>;
+  health(): Promise<{ llm: boolean } | null>;
 }
+
+const HEALTH_TIMEOUT_MS = 2000;
+const healthSchema = z.object({ llm: z.boolean() });
 
 export class AiUnavailableError extends Error {}
 
@@ -142,7 +148,18 @@ export class HttpAiClient implements AiClient {
     private readonly baseUrl: string,
     private readonly token: string,
     private readonly timeoutMs: number,
+    private readonly onProviderCall: (usage: ProviderUsage) => Promise<void> = async () => {},
   ) {}
+
+  async health(): Promise<{ llm: boolean } | null> {
+    try {
+      const response = await fetch(new URL("/health", this.baseUrl), { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
+      const parsed = healthSchema.safeParse(await response.json());
+      return response.ok && parsed.success ? { llm: parsed.data.llm } : null;
+    } catch {
+      return null;
+    }
+  }
 
   async parse(input: ParseRequest): Promise<ParsedTask> {
     const body = await this.post<WireParsed>("/v1/parse", input);
@@ -278,15 +295,25 @@ export class HttpAiClient implements AiClient {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (error) {
-      throw new AiUnavailableError(`AI service unreachable: ${(error as Error).message}`);
+      throw this.unavailable(path, `AI service unreachable: ${(error as Error).message}`);
+    }
+    const usage = readProviderUsage(path, response.headers);
+    if (usage) {
+      void this.onProviderCall(usage).catch((error: unknown) => reportError("Recording AI usage failed", error));
     }
     if (!response.ok) {
-      throw new AiUnavailableError(`AI service responded with ${response.status}`);
+      throw this.unavailable(path, `AI service responded with ${response.status}`);
     }
     try {
       return (await response.json()) as T;
     } catch (error) {
-      throw new AiUnavailableError(`AI service sent an unreadable response: ${(error as Error).message}`);
+      throw this.unavailable(path, `AI service sent an unreadable response: ${(error as Error).message}`);
     }
+  }
+
+  private unavailable(path: string, message: string): AiUnavailableError {
+    const error = new AiUnavailableError(message);
+    reportError(`AI service ${path}`, error);
+    return error;
   }
 }
