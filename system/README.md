@@ -172,8 +172,8 @@ for each, using the OpenAI API or, without a key, rule-based wording.
 ### Weekly review, statistics and priority refresh
 
 - **Weekly review.** Once a week, at the user's chosen day and time (Sunday 18:00 by default), a background job
-  stores a review: tasks finished and tasks deferred but still open in the past seven days, everything overdue now, and a
-  short summary with suggestions.
+  stores a review: tasks finished and tasks deferred but still open in the past seven days, what is overdue now, and a
+  short summary with suggestions. Each list shows up to 20 tasks next to the full count.
   OpenAI writes the text when a key is set, otherwise rules do. If the AI service is down, the review keeps its
   numbers and task lists without the text. An account gets its first review at the first slot after it was created.
 - **Statistics.** Days follow the user's time zone. A category's rate is finished tasks out of those finished or due in
