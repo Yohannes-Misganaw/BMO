@@ -269,7 +269,7 @@ class _FilterSheetState extends State<FilterSheet> {
           const DropdownMenuItem(child: Text('Any')),
           for (final c in store.categories) DropdownMenuItem(value: c.id, child: Text(c.name)),
         ],
-        onChanged: (value) => _category = value,
+        onChanged: (value) => setState(() => _category = value),
       ),
       DropdownButtonFormField<String?>(
         isExpanded: true,
@@ -279,7 +279,7 @@ class _FilterSheetState extends State<FilterSheet> {
           const DropdownMenuItem(child: Text('Any')),
           for (final t in tags) DropdownMenuItem(value: t, child: Text('#$t')),
         ],
-        onChanged: (value) => _tag = value,
+        onChanged: (value) => setState(() => _tag = value),
       ),
       DropdownButtonFormField<PriorityLevel?>(
         isExpanded: true,
@@ -322,8 +322,8 @@ class _FilterSheetState extends State<FilterSheet> {
             onPressed: () => Navigator.pop(
               context,
               Filters(
-                categoryId: _category,
-                tag: _tag,
+                categoryId: category,
+                tag: tag,
                 priority: _priority,
                 dueFrom: _from,
                 dueTo: _to,

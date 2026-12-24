@@ -22,6 +22,7 @@ class Overview extends StatefulWidget {
 
 class _OverviewState extends State<Overview> {
   static const _path = '/api/dashboard';
+  static const _checkEvery = Duration(minutes: 10);
   LocalStore? _store;
   Json? _data;
   String? _error;
@@ -30,6 +31,15 @@ class _OverviewState extends State<Overview> {
   bool _due = false;
   bool? _wasOnline;
   Future<void> _lastPlan = Future.value();
+  DateTime _checkedAt = DateTime.now();
+
+  @override
+  void didUpdateWidget(Overview old) {
+    super.didUpdateWidget(old);
+    if (widget.now.difference(_checkedAt) < _checkEvery || !_store!.online) return;
+    _tried = false;
+    unawaited(_load());
+  }
 
   @override
   void didChangeDependencies() {
@@ -45,6 +55,7 @@ class _OverviewState extends State<Overview> {
   }
 
   Future<void> _load() async {
+    _checkedAt = DateTime.now();
     try {
       final (:data, :savedAt) = await _store!.cached(_path);
       if (!mounted) return;

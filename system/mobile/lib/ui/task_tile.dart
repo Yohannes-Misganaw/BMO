@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart' hide Step;
@@ -181,7 +182,9 @@ class _TaskTileState extends State<TaskTile> {
                 ),
                 if (!task.isCompleted && task.dueAt != null)
                   TaskReminders(
-                    key: ValueKey('${task.dueAt}|${task.categoryId}|${task.importance}|${task.priorityScore}'),
+                    key: ValueKey(
+                      '${task.dueAt}|${task.categoryId}|${task.importance}|${task.estimatedMinutes}|${task.priorityScore}',
+                    ),
                     task: task,
                   ),
                 TaskSteps(task: task),
@@ -203,13 +206,33 @@ class TaskReminders extends StatefulWidget {
 
 class _TaskRemindersState extends State<TaskReminders> {
   Future<List<PlannedReminder>>? _reminders;
+  Timer? _refresh;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reminders ??= StoreScope.of(context).api
-        .get('/api/reminders?taskId=${widget.task.id}')
-        .then((body) => [for (final r in objects(body['reminders'])) PlannedReminder(r)]);
+    if (_reminders != null) return;
+    final api = StoreScope.of(context).api;
+    _reminders = _fetch(api);
+    _refresh = Timer.periodic(const Duration(minutes: 1), (_) async {
+      try {
+        final next = Future.value(await _fetch(api));
+        if (mounted) setState(() => _reminders = next);
+      } on ApiException catch (error) {
+        debugPrint('The reminders of a task were not refreshed: $error');
+      }
+    });
+  }
+
+  Future<List<PlannedReminder>> _fetch(ApiClient api) async {
+    final body = await api.get('/api/reminders?taskId=${widget.task.id}');
+    return [for (final r in objects(body['reminders'])) PlannedReminder(r)];
+  }
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    super.dispose();
   }
 
   @override

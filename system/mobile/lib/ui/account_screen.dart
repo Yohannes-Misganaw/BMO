@@ -186,11 +186,18 @@ class _ProfilePanelState extends State<ProfilePanel> {
       setState(() => _pictureStatus = (text: 'Use a PNG, JPEG or WebP image.', isError: true));
       return;
     }
-    if (await file.length() > _maxPictureBytes) {
-      if (mounted) setState(() => _pictureStatus = (text: 'Use an image smaller than 1 MB.', isError: true));
+    final Uint8List bytes;
+    try {
+      if (await file.length() > _maxPictureBytes) {
+        if (mounted) setState(() => _pictureStatus = (text: 'Use an image smaller than 1 MB.', isError: true));
+        return;
+      }
+      bytes = await file.readAsBytes();
+    } on Exception catch (error) {
+      debugPrint('The picture could not be read: $error');
+      if (mounted) setState(() => _pictureStatus = (text: 'This picture could not be read.', isError: true));
       return;
     }
-    final bytes = await file.readAsBytes();
     if (!mounted) return;
     await _run((api) async {
       final response = await api.send('PUT', '/api/auth/me/avatar', bytes: bytes, contentType: type);
@@ -266,7 +273,10 @@ class _ProfilePanelState extends State<ProfilePanel> {
               onSubmitted: (_) => submit(),
               onTapOutside: (_) {
                 focus.unfocus();
-                if (!zones.contains(controller.text)) controller.text = _timezone;
+                final typed = controller.text.trim().toLowerCase().replaceAll(' ', '_');
+                final zone = zones.firstWhere((z) => z.toLowerCase() == typed, orElse: () => _timezone);
+                controller.text = zone;
+                setState(() => _timezone = zone);
               },
               decoration: InputDecoration(labelText: 'Time zone', helperText: 'Now using $_timezone'),
             ),

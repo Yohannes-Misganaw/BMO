@@ -302,7 +302,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
   String _summary(Json? override) {
     if (override == null) return 'Same as global';
     final channels = Channels.from(override['channels'])?.toJson();
-    return [
+    final summary = [
       if (override['windowStart'] != null) '${override['windowStart']}–${override['windowEnd']}',
       if (override['maxRemindersPerTask'] != null) '${override['maxRemindersPerTask']} per task',
       if (channels != null)
@@ -313,6 +313,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
               ].join(', ')
             : 'no channels',
     ].join(' · ');
+    return summary.isEmpty ? 'Same as global' : summary;
   }
 
   @override

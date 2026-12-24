@@ -153,10 +153,9 @@ export function reminderRoutes(db: Db): Router {
       title: string;
       due_at: Date | null;
       push: boolean;
-      max_daily_reminders: number;
     }>(
       `SELECT r.reminder_id, r.task_id, r.scheduled_at, r.status, r.guidance, t.title, t.due_at,
-              COALESCE((COALESCE(o.channels, p.channels)->>'push')::boolean, false) AS push, p.max_daily_reminders
+              COALESCE((COALESCE(o.channels, p.channels)->>'push')::boolean, false) AS push
        FROM reminders r
        JOIN tasks t ON t.task_id = r.task_id
        JOIN notification_preferences p ON p.user_id = r.user_id
@@ -164,6 +163,14 @@ export function reminderRoutes(db: Db): Router {
        WHERE r.user_id = $1 AND ($2::uuid IS NULL OR r.task_id = $2) AND r.status IN ('scheduled', 'snoozed')
        ORDER BY r.scheduled_at LIMIT ${SCHEDULED_LIMIT}`,
       [userId, taskId ?? null],
+    );
+    const limits = await db.query<{ max_daily_reminders: number; delivered_today: number }>(
+      `SELECT p.max_daily_reminders,
+              (SELECT count(*)::int FROM reminders d
+               WHERE d.user_id = p.user_id
+                 AND d.delivered_at >= date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2) AS delivered_today
+       FROM notification_preferences p WHERE p.user_id = $1`,
+      [userId, timezone],
     );
     res.json({
       reminders: result.rows.map((r) => ({
@@ -176,7 +183,8 @@ export function reminderRoutes(db: Db): Router {
         push: r.push,
         message: r.due_at ? reminderMessage(r.title, r.due_at, r.scheduled_at, timezone, r.guidance) : null,
       })),
-      maxDailyReminders: result.rows[0]?.max_daily_reminders ?? 0,
+      maxDailyReminders: limits.rows[0]?.max_daily_reminders ?? 0,
+      deliveredToday: limits.rows[0]?.delivered_today ?? 0,
     });
   });
 

@@ -19,18 +19,20 @@ List<PlannedReminder> remindersToSchedule(
   required DateTime now,
   required String timezone,
   required int maxPerDay,
+  int deliveredToday = 0,
 }) {
-  final perDay = <DateTime, int>{};
+  final perDay = {startOfDay(now, timezone, 0): deliveredToday};
   final chosen = <PlannedReminder>[];
   final ordered = planned.toList()..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
   for (final reminder in ordered) {
     final task = tasks[reminder.taskId];
-    if (!reminder.push || reminder.message == null || !reminder.scheduledAt.isAfter(now)) continue;
+    if (!reminder.scheduledAt.isAfter(now)) continue;
     if (task == null || task.isCompleted || task.dueAt != reminder.dueAt) continue;
     final day = startOfDay(reminder.scheduledAt, timezone, 0);
     final count = perDay[day] ?? 0;
     if (count >= maxPerDay) continue;
     perDay[day] = count + 1;
+    if (!reminder.push || reminder.message == null) continue;
     chosen.add(reminder);
     if (chosen.length == maxPlanned) break;
   }
@@ -45,6 +47,7 @@ abstract interface class Notifier {
   Future<bool> requestPermission();
   Future<void> show(int id, String title, String body);
   Future<void> replaceScheduled(List<PlannedReminder> reminders);
+  Future<void> clear();
 }
 
 class SystemNotifier implements Notifier {
@@ -121,15 +124,23 @@ class SystemNotifier implements Notifier {
   }
 
   @override
-  Future<void> replaceScheduled(List<PlannedReminder> reminders) {
-    final replacement = _lastReplacement.then((_) => _replaceScheduled(reminders));
-    _lastReplacement = replacement.catchError((Object _) {});
-    return replacement;
+  Future<void> replaceScheduled(List<PlannedReminder> reminders) => _inTurn(() => _replaceScheduled(reminders));
+
+  @override
+  Future<void> clear() => _inTurn(() async {
+    await prepare();
+    await _plugin.cancelAll();
+  });
+
+  Future<void> _inTurn(Future<void> Function() work) {
+    final done = _lastReplacement.then((_) => work());
+    _lastReplacement = done.catchError((Object _) {});
+    return done;
   }
 
   Future<void> _replaceScheduled(List<PlannedReminder> reminders) async {
     await prepare();
-    await _plugin.cancelAllPendingNotifications();
+    await (Platform.isWindows ? _plugin.cancelAll() : _plugin.cancelAllPendingNotifications());
     for (final r in reminders) {
       await _plugin.zonedSchedule(
         id: notificationId(r.id),
@@ -164,6 +175,7 @@ class ReminderCenter extends ChangeNotifier {
   Map<String, Task>? _scheduledFrom;
   String _scheduled = '';
   bool _asked = false;
+  bool _isShown = false;
   Timer? _poll;
   Timer? _debounce;
   bool _closed = false;
@@ -205,6 +217,7 @@ class ReminderCenter extends ChangeNotifier {
 
   Future<void> refresh() async {
     await _load();
+    if (_isShown) await markRead();
     await _fetchPlan();
     await _schedule();
   }
@@ -213,9 +226,11 @@ class ReminderCenter extends ChangeNotifier {
     try {
       final body = await store.api.get('/api/notifications');
       if (_closed) return;
-      notifications = [for (final n in objects(body['notifications'])) AppNotification(n)];
+      final latest = [for (final n in objects(body['notifications'])) AppNotification(n)];
+      final older = body['hasMore'] == true ? _olderThan(latest) : const <AppNotification>[];
+      notifications = [...latest, ...older];
       unread = body['unreadCount'] as int;
-      hasMore = body['hasMore'] as bool;
+      if (older.isEmpty) hasMore = body['hasMore'] as bool;
       error = null;
       await _announceNew();
     } on ApiException catch (e) {
@@ -224,14 +239,33 @@ class ReminderCenter extends ChangeNotifier {
     if (!_closed) notifyListeners();
   }
 
+  List<AppNotification> _olderThan(List<AppNotification> latest) {
+    final ids = {for (final n in latest) n.id};
+    final oldest = latest.last.deliveredAt;
+    return [
+      for (final n in notifications)
+        if (n.deliveredAt.isBefore(oldest) && !ids.contains(n.id)) n,
+    ];
+  }
+
   Future<void> _announceNew() async {
     final known = _seen;
-    _seen = {...?known, for (final n in notifications) n.deliveryKey};
-    if (known == null || notifier.canSchedule) return;
-    for (final n in notifications) {
-      if (n.isRead || !n.channels.push || known.contains(n.deliveryKey)) continue;
-      await _quietly(() => notifier.show(notificationId(n.id), n.title, n.message));
+    if (known == null || notifier.canSchedule) {
+      _seen = {for (final n in notifications) n.deliveryKey};
+      return;
     }
+    for (final n in notifications) {
+      if (known.contains(n.deliveryKey)) continue;
+      final wanted = !n.isRead && n.channels.push;
+      if (!wanted || await _quietly(() => notifier.show(notificationId(n.id), n.title, n.message))) {
+        known.add(n.deliveryKey);
+      }
+    }
+  }
+
+  void show({required bool isShown}) {
+    _isShown = isShown;
+    if (isShown) unawaited(markRead());
   }
 
   Future<void> _fetchPlan() async {
@@ -255,6 +289,7 @@ class ReminderCenter extends ChangeNotifier {
       now: DateTime.now(),
       timezone: timezone(),
       maxPerDay: plan['maxDailyReminders'] as int,
+      deliveredToday: plan['deliveredToday'] as int? ?? 0,
     );
     final signature = jsonEncode([for (final r in chosen) r.json]);
     if (signature == _scheduled) return;

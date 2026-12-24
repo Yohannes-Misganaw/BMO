@@ -157,7 +157,7 @@ class Session extends ChangeNotifier {
   Future<void> _remember() => _writing = _writing.then((_) => _writeSession());
 
   Future<void> _writeSession() async {
-    final (tokens, owner) = (api.tokens, user);
+    final (tokens, owner, before) = (api.tokens, user, staysSignedIn);
     try {
       await vault.write(
         tokens == null || owner == null
@@ -169,5 +169,6 @@ class Session extends ChangeNotifier {
       debugPrint('The session could not be stored: $error');
       staysSignedIn = false;
     }
+    if (staysSignedIn != before) notifyListeners();
   }
 }

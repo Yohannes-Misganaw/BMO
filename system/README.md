@@ -268,6 +268,8 @@ on the web. It follows the synchronization protocol described above, with a SQLi
 
 - **Server address:** `--dart-define=API_URL=https://…` when running or building. The default is
   `http://localhost:4000`, or `http://10.0.2.2:4000` on Android, which is the emulator's name for your computer.
+  On a real phone, pass your computer's network address or run `adb reverse tcp:4000 tcp:4000` and pass
+  `http://localhost:4000`.
   Use an `https://` address for anything but local development.
 - **Session:** tokens are kept in the system's secure storage: Keystore on Android, Keychain on
   iOS and macOS, libsecret on Linux and Credential Manager (which holds the encryption key) on

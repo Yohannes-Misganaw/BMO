@@ -114,13 +114,13 @@ describe("planning reminders", () => {
     const stranger = await registerUser(ctx.app);
 
     const { body } = await request(ctx.app).get("/api/reminders").set(auth()).expect(200);
-    expect(body.maxDailyReminders).toBe(7);
+    expect(body).toMatchObject({ maxDailyReminders: 7, deliveredToday: 0 });
     expect(new Set(body.reminders.map((r: { taskId: string; push: boolean }) => `${r.taskId} ${r.push}`))).toEqual(
       new Set([`${quiet.id} false`, `${loud.id} true`]),
     );
     expect(body.reminders[0]).toMatchObject({ title: expect.any(String), dueAt: expect.any(String), message: expect.any(String) });
     const theirs = await request(ctx.app).get("/api/reminders").set(auth(stranger.accessToken)).expect(200);
-    expect(theirs.body.reminders).toEqual([]);
+    expect(theirs.body).toEqual({ reminders: [], maxDailyReminders: 10, deliveredToday: 0 });
   });
 
   it("plans reminders for open tasks due within two weeks, once", async () => {

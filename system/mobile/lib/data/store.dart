@@ -114,16 +114,20 @@ class LocalStore extends ChangeNotifier {
           label: created[e.taskId] ?? tasks[e.taskId]?.title ?? 'a task',
         ),
     ];
-    try {
-      db.transaction(() => db.queue(changes));
-    } catch (error, stack) {
-      FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'local storage'));
-      storageFailed = true;
-    }
+    _persist(() => db.transaction(() => db.queue(changes)));
     _outbox = [..._outbox, ...changes];
     _project();
     notifyListeners();
     unawaited(sync());
+  }
+
+  void _persist(void Function() write) {
+    try {
+      write();
+    } catch (error, stack) {
+      FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'local storage'));
+      storageFailed = true;
+    }
   }
 
   int _nextOrder(DateTime now) {
@@ -133,7 +137,7 @@ class LocalStore extends ChangeNotifier {
 
   void dismiss(Notice notice) {
     if (_closed) return;
-    db.dismissNotice(notice.id);
+    _persist(() => db.dismissNotice(notice.id));
     notices = [
       for (final n in notices)
         if (n.id != notice.id) n,
@@ -145,7 +149,7 @@ class LocalStore extends ChangeNotifier {
     final key = 'cache:$path';
     try {
       final data = await api.get(path);
-      if (!_closed) db.write(key, {'data': data, 'savedAt': isoTime(DateTime.now())});
+      if (!_closed) _persist(() => db.write(key, {'data': data, 'savedAt': isoTime(DateTime.now())}));
       return (data: data, savedAt: null);
     } on ApiException catch (error) {
       final saved = error.isUnreachable && !_closed ? db.read(key) : null;

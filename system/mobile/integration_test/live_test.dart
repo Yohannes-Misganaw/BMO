@@ -77,6 +77,10 @@ void main() {
     final directory = Directory.systemTemp.createTempSync('taps-live');
     final cable = Cable();
     final vault = SecureVault();
+    addTearDown(() async {
+      await vault.write(null);
+      if (directory.existsSync()) directory.deleteSync(recursive: true);
+    });
     final username = 'live${DateTime.now().millisecondsSinceEpoch}';
 
     Future<Session> open() async {
@@ -152,6 +156,5 @@ void main() {
     await session.forget(discardChanges: true);
     await see(tester, 'Welcome back');
     expect(await vault.read(), isNull);
-    directory.deleteSync(recursive: true);
   });
 }

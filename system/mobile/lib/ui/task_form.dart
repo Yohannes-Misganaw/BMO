@@ -68,7 +68,7 @@ class _TaskFormState extends State<TaskForm> {
       context: context,
       initialDate: current ?? now,
       firstDate: DateTime(first.year, first.month, first.day),
-      lastDate: DateTime(now.year + 20),
+      lastDate: DateTime((current != null && current.isAfter(now) ? current : now).year + 20),
     );
     if (date == null || !mounted) return;
     final time = await showTimePicker(

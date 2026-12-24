@@ -231,7 +231,12 @@ class _RegisterScreenState extends State<RegisterScreen> with _Submitting {
             ),
             autofillHints: const [AutofillHints.newPassword],
             obscureText: true,
-            validator: (value) => (value?.length ?? 0) < 8 ? 'Use at least 8 characters' : null,
+            validator: (value) => switch (value ?? '') {
+              final v when v.length < 8 => 'Use at least 8 characters',
+              final v when !v.contains(RegExp('[A-Za-z]')) || !v.contains(RegExp('[0-9]')) =>
+                'Use at least one letter and one digit',
+              _ => null,
+            },
             onFieldSubmitted: (_) => _create(),
           ),
           StatusLine(status),

@@ -212,7 +212,11 @@ class _StatsPanelState extends State<StatsPanel> {
               ],
               selected: {_period},
               onSelectionChanged: (chosen) {
-                setState(() => _period = chosen.single);
+                setState(() {
+                  _period = chosen.single;
+                  _stats = null;
+                  _status = null;
+                });
                 unawaited(_load());
               },
             ),

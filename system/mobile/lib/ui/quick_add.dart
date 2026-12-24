@@ -4,6 +4,7 @@ import '../data/api.dart';
 import '../data/changes.dart';
 import '../data/draft.dart';
 import '../data/store.dart';
+import '../data/views.dart';
 import 'app.dart';
 import 'kit.dart';
 import 'task_form.dart';
@@ -54,12 +55,13 @@ class _QuickAddState extends State<QuickAdd> {
       if (!mounted) return;
       final suggestion = Map<String, dynamic>.from(body['suggestion'] as Map);
       setState(() => _busy = false);
+      final score = (suggestion['priorityScore'] as num).toDouble();
       await _openForm(
         TaskDraft.suggested(suggestion),
         'Check the details',
-        notice: suggestion['source'] == 'rules'
-            ? 'Read with basic rules, without AI. Check the details.'
-            : 'Here is what I understood. Adjust anything before saving.',
+        notice:
+            '${suggestion['source'] == 'rules' ? 'Read with basic rules, without AI. Check the details.' : 'Here is what I understood. Adjust anything before saving.'}'
+            ' Predicted priority: ${PriorityLevel.of(score).label.toLowerCase()} (${score.round()}).',
       );
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -95,6 +97,7 @@ class _QuickAddState extends State<QuickAdd> {
       children: [
         TextField(
           controller: _text,
+          readOnly: _busy,
           maxLength: 500,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _interpret(),

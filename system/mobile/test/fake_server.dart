@@ -113,7 +113,7 @@ class FakeServer {
     'POST /api/auth/register' => {'user': user, 'accessToken': 'a', 'refreshToken': 'r', 'expiresIn': 900},
     'GET /api/dashboard' => {'recommendation': null, 'recommendationDue': false, 'weeklyReview': null},
     'GET /api/notifications' => {'notifications': const <Json>[], 'unreadCount': 0, 'hasMore': false},
-    'GET /api/reminders' => {'reminders': const <Json>[], 'maxDailyReminders': 10},
+    'GET /api/reminders' => {'reminders': const <Json>[], 'maxDailyReminders': 10, 'deliveredToday': 0},
     'GET /api/preferences' => {'preferences': defaultPreferences, 'categoryOverrides': const <Json>[]},
     'GET /api/insights/weekly-review' => {'review': null},
     'GET /api/insights/stats' => {
@@ -206,8 +206,17 @@ class FakeNotifier implements Notifier {
     return true;
   }
 
+  bool isBroken = false;
+  int cleared = 0;
+
   @override
-  Future<void> show(int id, String title, String body) async => shown.add(title);
+  Future<void> clear() async => cleared += 1;
+
+  @override
+  Future<void> show(int id, String title, String body) async {
+    if (isBroken) throw StateError('No notification service');
+    shown.add(title);
+  }
 
   @override
   Future<void> replaceScheduled(List<PlannedReminder> reminders) async => plans.add([for (final r in reminders) r.id]);

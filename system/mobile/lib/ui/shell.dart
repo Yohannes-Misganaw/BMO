@@ -51,13 +51,7 @@ class _SignedInState extends State<SignedIn> {
   void dispose() {
     _lifecycle.dispose();
     _center.dispose();
-    if (widget.notifier.canSchedule) {
-      unawaited(
-        widget.notifier
-            .replaceScheduled(const [])
-            .catchError((Object error) => debugPrint('Planned reminders were not removed: $error')),
-      );
-    }
+    unawaited(widget.notifier.clear().catchError((Object error) => debugPrint('Reminders were not removed: $error')));
     super.dispose();
   }
 
@@ -87,7 +81,7 @@ class _ShellState extends State<Shell> {
 
   void _open(int index) {
     setState(() => _index = index);
-    if (_pages[index].page is RemindersScreen) RemindersScope.of(context).markRead();
+    RemindersScope.of(context).show(isShown: _pages[index].page is RemindersScreen);
   }
 
   @override
@@ -100,7 +94,12 @@ class _ShellState extends State<Shell> {
     final body = Column(
       children: [
         const SyncBar(),
-        Expanded(child: _pages[_index].page),
+        Expanded(
+          child: IndexedStack(
+            index: _index == 0 ? 0 : 1,
+            children: [_pages.first.page, if (_index != 0) _pages[_index].page],
+          ),
+        ),
       ],
     );
     return Scaffold(

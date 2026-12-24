@@ -216,6 +216,18 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('keeps the search while visiting another tab', (tester) async {
+    server.tasks['t'] = taskJson('t', {'title': 'Essay'});
+    await start(tester);
+    await tap(tester, field('Search'));
+    await tester.enterText(field('Search'), 'essay');
+    await tap(tester, page('Settings'));
+    expect(field('Search'), findsNothing);
+    await tap(tester, page('Tasks'));
+    expect(tester.widget<TextField>(field('Search')).controller!.text, 'essay');
+    await stop(tester);
+  });
+
   testWidgets('returns to the sign-in screen when the session is ended elsewhere', (tester) async {
     await start(tester);
     await tap(tester, page('Settings'));

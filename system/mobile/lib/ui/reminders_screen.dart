@@ -47,7 +47,7 @@ class _ReminderCardState extends State<ReminderCard> {
   Future<void> _snooze(Json until) => _run(() => RemindersScope.of(context).snooze(widget.item, until));
 
   Future<void> _pick() async {
-    final now = DateTime.now();
+    var now = DateTime.now();
     final date = await showDatePicker(
       context: context,
       initialDate: now,
@@ -60,9 +60,11 @@ class _ReminderCardState extends State<ReminderCard> {
       initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
     );
     if (time == null || !mounted) return;
+    now = DateTime.now();
     final until = DateTime(date.year, date.month, date.day, time.hour, time.minute);
-    if (until.isBefore(DateTime.now())) {
-      say(context, 'Pick a time in the future.');
+    final (earliest, latest) = (now.add(const Duration(minutes: 1)), now.add(const Duration(days: 365)));
+    if (!until.isAfter(earliest) || until.isAfter(latest)) {
+      say(context, 'Pick a time later than now and within a year.');
       return;
     }
     await _snooze({'until': isoTime(until)});

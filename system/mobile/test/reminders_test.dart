@@ -39,7 +39,13 @@ void main() {
   setUpAll(zones.initializeTimeZones);
 
   group('choosing what the device announces', () {
-    List<String> chosen(List<Json> planned, {Json task = const {}, int perDay = 10, bool deleted = false}) => [
+    List<String> chosen(
+      List<Json> planned, {
+      Json task = const {},
+      int perDay = 10,
+      int delivered = 0,
+      bool deleted = false,
+    }) => [
       for (final r in remindersToSchedule(
         [for (final p in planned) PlannedReminder(p)],
         deleted
@@ -50,6 +56,7 @@ void main() {
         now: _now,
         timezone: 'UTC',
         maxPerDay: perDay,
+        deliveredToday: delivered,
       ))
         r.id,
     ];
@@ -67,6 +74,18 @@ void main() {
       expect(chosen(plan, task: {'isCompleted': true}), isEmpty);
       expect(chosen(plan, task: {'dueAt': _in(const Duration(days: 9))}), isEmpty);
       expect(chosen(plan, deleted: true), isEmpty);
+    });
+
+    test('counts what the server already delivered today and what goes to other channels', () {
+      final today = _planned('today', const Duration(seconds: 1));
+      expect(chosen([today], perDay: 2, delivered: 1), ['today']);
+      expect(chosen([today], perDay: 2, delivered: 2), isEmpty);
+      final day = DateTime.utc(_now.year, _now.month, _now.day + 2);
+      Json at(int minute, {bool push = true}) => _planned('$minute', Duration.zero, {
+        'scheduledAt': isoTime(day.add(Duration(minutes: minute))),
+        'push': push,
+      });
+      expect(chosen([at(1, push: false), at(2), at(3)], perDay: 2, delivered: 9), ['2']);
     });
 
     test('respects the daily limit and the limit of the operating system', () {
@@ -122,6 +141,44 @@ void main() {
       ]);
       await center.refresh();
       expect(notifier.plans.last, isEmpty);
+    });
+
+    test('announces a reminder again when the first attempt failed', () async {
+      final notifier = await open(canSchedule: false);
+      var delivered = <Json>[];
+      server.routes['GET /api/notifications'] = (_) => {
+        'notifications': delivered,
+        'unreadCount': delivered.length,
+        'hasMore': false,
+      };
+      await center.refresh();
+      delivered = [_notification('new')];
+      notifier.isBroken = true;
+      await center.refresh();
+      notifier.isBroken = false;
+      await center.refresh();
+      await center.refresh();
+      expect(notifier.shown, ['new']);
+    });
+
+    test('keeps older reminders when it refreshes, and marks new ones read while they are shown', () async {
+      await open(canSchedule: true);
+      final (latest, older) = (_notification('latest'), _notification('older', ago: const Duration(hours: 1)));
+      server.routes['GET /api/notifications'] = (_) => {
+        'notifications': [server.calls.length == 2 ? older : latest],
+        'unreadCount': 1,
+        'hasMore': server.calls.length != 2,
+      };
+      server.calls.clear();
+      await center.refresh();
+      server.calls.length = 1;
+      await center.loadOlder();
+      expect([for (final n in center.notifications) n.title], ['latest', 'older']);
+      center.show(isShown: true);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await center.refresh();
+      expect([for (final n in center.notifications) n.title], ['latest', 'older']);
+      expect(server.calls.where((c) => c == 'POST /api/notifications/read').length, greaterThan(1));
     });
 
     test('schedules nothing when the user signed out while being asked for permission', () async {
