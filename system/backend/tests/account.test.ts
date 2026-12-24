@@ -28,6 +28,11 @@ async function requestReset(email = user.email): Promise<string> {
   return token!;
 }
 
+async function expectSignedOut(session: { accessToken: string; refreshToken: string }) {
+  await request(ctx.app).get("/api/auth/me").set({ authorization: `Bearer ${session.accessToken}` }).expect(401);
+  await request(ctx.app).post("/api/auth/refresh").send({ refreshToken: session.refreshToken }).expect(401);
+}
+
 beforeAll(async () => {
   ctx = await setup();
 });
@@ -95,9 +100,11 @@ describe("profile", () => {
 
 describe("password reset", () => {
   it("emails a link that sets a new password and signs out every session", async () => {
+    const second = (await login(user.password).expect(200)).body as { accessToken: string; refreshToken: string };
     const token = await requestReset(user.email.toUpperCase());
     await request(ctx.app).post("/api/auth/password/reset").send({ token, password: "brandnew1" }).expect(204);
-    await request(ctx.app).get("/api/auth/me").set(auth()).expect(401);
+    await expectSignedOut(user);
+    await expectSignedOut(second);
     await login(user.password).expect(401);
     await login("brandnew1").expect(200);
   });
@@ -143,17 +150,32 @@ describe("password reset", () => {
   });
 });
 
+describe("failed reset emails", () => {
+  it("do not use up the hourly limit", async () => {
+    const send = vi.spyOn(ctx.mailer, "send").mockRejectedValue(new Error("SMTP down"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      await request(ctx.app).post("/api/auth/password/forgot").send({ email: user.email }).expect(202);
+      await vi.waitFor(() => expect(log).toHaveBeenCalledTimes(attempt));
+    }
+    send.mockRestore();
+    log.mockRestore();
+    await requestReset();
+  });
+});
+
 describe("account deletion", () => {
   it("needs the password, then signs out everywhere and blocks sign-in", async () => {
     await deleteMe("wrong123").expect(403);
     await request(ctx.app).get("/api/auth/me").set(auth()).expect(200);
 
+    const second = (await login(user.password).expect(200)).body as { accessToken: string; refreshToken: string };
     const deleted = await deleteMe(user.password).expect(200);
     const days = (new Date(deleted.body.deletionScheduledAt).getTime() - Date.now()) / DAY_MS;
     expect(days).toBeGreaterThan(28);
     expect(days).toBeLessThan(30);
-    await request(ctx.app).get("/api/auth/me").set(auth()).expect(401);
-    await request(ctx.app).post("/api/auth/refresh").send({ refreshToken: user.refreshToken }).expect(401);
+    await expectSignedOut(user);
+    await expectSignedOut(second);
 
     const blocked = await login(user.password).expect(403);
     expect(blocked.body.error.code).toBe("deletion_scheduled");
@@ -164,6 +186,14 @@ describe("account deletion", () => {
     await deleteMe(user.password).expect(200);
     await login(user.password, { restore: true }).expect(200);
     await login(user.password).expect(200);
+  });
+
+  it("cannot restore an account whose date has passed, even before the purge runs", async () => {
+    await deleteMe(user.password).expect(200);
+    await ctx.db.query("UPDATE users SET deletion_scheduled_at = now() - interval '1 second'");
+    await login(user.password).expect(401);
+    await login(user.password, { restore: true }).expect(401);
+    expect(await purgeExpiredAccounts(ctx.db)).toBe(1);
   });
 
   it("purges only accounts whose date has passed, with all their data", async () => {

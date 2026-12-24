@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthCard, Field, FormError, SubmitButton } from "@/components/auth-card";
 import { api, ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { setFlash } from "@/lib/flash";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
+  const { forget } = useAuth();
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +37,7 @@ export default function ResetPasswordPage() {
       setRepeat("");
       setBusy(false);
       setFlash("Password changed. Sign in with the new one.");
+      forget();
       router.replace("/login");
     } catch (err) {
       setError((err as Error).message);

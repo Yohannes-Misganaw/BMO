@@ -23,6 +23,8 @@ export const CSV_COLUMNS = [
   "completed_at",
   "repeat_unit",
   "repeat_interval",
+  "series",
+  "occurrence",
   "steps",
   "created_at",
 ] as const;
@@ -42,6 +44,7 @@ export type ExportedTask = {
   isCompleted: boolean;
   completedAt: string | null;
   recurrence: { unit: (typeof RECURRENCE_UNITS)[number]; interval: number } | null;
+  series: { key: number; occurrence: number } | null;
   subtasks: { title: string; isCompleted: boolean; completedAt: string | null }[];
   createdAt: string;
 };
@@ -64,6 +67,7 @@ const importedTaskSchema = z
     isCompleted: z.boolean().nullish(),
     completedAt: timestamp.nullish(),
     recurrence: z.object({ unit: z.enum(RECURRENCE_UNITS), interval: z.number().int().min(1).max(365) }).nullish(),
+    series: z.object({ key: z.number().int().positive(), occurrence: z.number().int().min(0).max(1_000_000) }).nullish(),
     subtasks: z
       .array(
         z.object({
@@ -86,7 +90,7 @@ export type ImportedTask = z.infer<typeof importedTaskSchema>;
 export type SkippedRecord = { record: number; title: string | null; reason: string };
 export type ParsedImport = { tasks: ImportedTask[]; skipped: SkippedRecord[] };
 
-export function toExportedTask(task: TaskDto): ExportedTask {
+export function toExportedTask(task: TaskDto, seriesKey: number | null): ExportedTask {
   return {
     title: task.title,
     description: task.description,
@@ -100,6 +104,7 @@ export function toExportedTask(task: TaskDto): ExportedTask {
     isCompleted: task.isCompleted,
     completedAt: task.completedAt,
     recurrence: task.recurrence,
+    series: seriesKey === null ? null : { key: seriesKey, occurrence: task.occurrenceIndex },
     subtasks: task.subtasks.map(({ title, isCompleted, completedAt }) => ({ title, isCompleted, completedAt })),
     createdAt: task.createdAt,
   };
@@ -115,6 +120,17 @@ function csvCell(value: string | number | boolean | null): string {
 
 const unguard = (text: string) => (text.startsWith("'") && SPREADSHEET_TRIGGER.test(text.slice(1)) ? text.slice(1) : text);
 
+const escapeTag = (name: string) => name.replace(/[\\,]/g, "\\$&");
+
+const splitTags = (cell: string) =>
+  (cell.match(/(?:\\[\\,]|[^,])+/g) ?? []).map((tag) => tag.replace(/\\([\\,])/g, "$1").trim()).filter(Boolean);
+
+function stepLine(step: ExportedTask["subtasks"][number]): string {
+  const mark = step.isCompleted ? (step.completedAt ? `x ${step.completedAt}` : "x") : " ";
+  const title = step.title.replaceAll("\\", "\\\\").replaceAll("\r", "\\r").replaceAll("\n", "\\n");
+  return `[${mark}] ${title}`;
+}
+
 export function toCsv(tasks: ExportedTask[]): string {
   const rows = tasks.map((task) => {
     const cells: Record<CsvColumn, string | number | boolean | null> = {
@@ -124,14 +140,16 @@ export function toCsv(tasks: ExportedTask[]): string {
       estimated_minutes: task.estimatedMinutes,
       importance: task.importance,
       category: task.category,
-      tags: task.tags.join(", "),
+      tags: task.tags.map(escapeTag).join(", "),
       priority_score: task.priorityScore,
       priority_overridden: task.priorityOverridden,
       is_completed: task.isCompleted,
       completed_at: task.completedAt,
       repeat_unit: task.recurrence?.unit ?? null,
       repeat_interval: task.recurrence?.interval ?? null,
-      steps: task.subtasks.map((s) => `[${s.isCompleted ? "x" : " "}] ${s.title}`).join("\n"),
+      series: task.series?.key ?? null,
+      occurrence: task.series?.occurrence ?? null,
+      steps: task.subtasks.map(stepLine).join("\n"),
       created_at: task.createdAt,
     };
     return CSV_COLUMNS.map((column) => csvCell(cells[column])).join(",");
@@ -149,27 +167,36 @@ function optionalBoolean(text: string): boolean | string | null {
   return text;
 }
 
-function parseStep(line: string): { title: string; isCompleted: boolean } {
-  const match = /^\[( |x)\] ?(.*)$/i.exec(line.trim());
-  return match ? { title: match[2]!, isCompleted: match[1]!.toLowerCase() === "x" } : { title: line, isCompleted: false };
+const STEP_ESCAPES: Record<string, string> = { "\\\\": "\\", "\\n": "\n", "\\r": "\r" };
+
+function parseStep(line: string): { title: string; isCompleted: boolean; completedAt: string | null } {
+  const match = /^\[(?: |(x)(?: (\S+))?)\] ?(.*)$/i.exec(line.trim());
+  if (!match) return { title: line, isCompleted: false, completedAt: null };
+  return {
+    title: match[3]!.replace(/\\[\\nr]/g, (escape) => STEP_ESCAPES[escape]!),
+    isCompleted: match[1] !== undefined,
+    completedAt: match[2] ?? null,
+  };
 }
 
 function fromCsvRow(row: Partial<Record<CsvColumn, string>>): Record<string, unknown> {
-  const cell = (column: CsvColumn) => unguard(row[column] ?? "").trim();
+  const raw = (column: CsvColumn) => unguard(row[column] ?? "");
+  const cell = (column: CsvColumn) => raw(column).trim();
   const unit = cell("repeat_unit").toLowerCase();
   return {
     title: cell("title"),
-    description: cell("description") || null,
+    description: raw("description") || null,
     dueAt: cell("due_at") || null,
     estimatedMinutes: optionalNumber(cell("estimated_minutes")),
     importance: optionalNumber(cell("importance")),
     category: cell("category") || null,
-    tags: cell("tags").split(",").map((t) => t.trim()).filter(Boolean),
+    tags: splitTags(cell("tags")),
     priorityScore: optionalNumber(cell("priority_score")),
     priorityOverridden: optionalBoolean(cell("priority_overridden")),
     isCompleted: optionalBoolean(cell("is_completed")),
     completedAt: cell("completed_at") || null,
     recurrence: unit ? { unit, interval: optionalNumber(cell("repeat_interval")) ?? 1 } : null,
+    series: cell("series") ? { key: Number(cell("series")), occurrence: optionalNumber(cell("occurrence")) ?? 0 } : null,
     subtasks: cell("steps").split(/\r?\n/).filter((line) => line.trim()).map(parseStep),
     createdAt: cell("created_at") || null,
   };

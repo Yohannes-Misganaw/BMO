@@ -38,6 +38,7 @@ export function ProfilePanel({ user }: { user: User }) {
   });
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
+  const [pictureBusy, setPictureBusy] = useState(false);
   const [pictureStatus, setPictureStatus] = useState<Status>(null);
   const emailChanged = form.email.trim().toLowerCase() !== user.email.toLowerCase();
 
@@ -78,6 +79,7 @@ export function ProfilePanel({ user }: { user: User }) {
       setPictureStatus({ kind: "error", text: "Use an image smaller than 1 MB." });
       return;
     }
+    setPictureBusy(true);
     setPictureStatus(null);
     try {
       const res = await api<{ user: User }>(
@@ -87,6 +89,8 @@ export function ProfilePanel({ user }: { user: User }) {
       setUser(res.user);
     } catch (error) {
       setPictureStatus(failure(error));
+    } finally {
+      setPictureBusy(false);
     }
   }
 
@@ -101,6 +105,7 @@ export function ProfilePanel({ user }: { user: User }) {
               <input
                 type="file"
                 accept={PICTURE_TYPES.join(",")}
+                disabled={pictureBusy}
                 className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
@@ -110,7 +115,12 @@ export function ProfilePanel({ user }: { user: User }) {
               />
             </label>
             {user.avatarUpdatedAt && (
-              <button type="button" className={secondaryButton} onClick={() => void changePicture(null)}>
+              <button
+                type="button"
+                disabled={pictureBusy}
+                className={secondaryButton}
+                onClick={() => void changePicture(null)}
+              >
                 Remove
               </button>
             )}

@@ -280,11 +280,13 @@ export class ReminderScheduler {
       `UPDATE reminders r SET push_claimed_until = now() + $2::interval
        FROM tasks t
        WHERE t.task_id = r.task_id AND r.reminder_id IN (
-         SELECT reminder_id FROM reminders
-         WHERE push_pending AND status = 'delivered' AND (push_claimed_until IS NULL OR push_claimed_until < now())
-         ORDER BY delivered_at
+         SELECT p.reminder_id FROM reminders p
+         JOIN users u ON u.user_id = p.user_id
+         WHERE p.push_pending AND p.status = 'delivered' AND (p.push_claimed_until IS NULL OR p.push_claimed_until < now())
+           AND u.account_status = 'active' AND u.deletion_scheduled_at IS NULL
+         ORDER BY p.delivered_at
          LIMIT $1
-         FOR UPDATE SKIP LOCKED)
+         FOR UPDATE OF p SKIP LOCKED)
        RETURNING r.reminder_id, r.user_id, r.task_id, t.title, r.message`,
       [this.options.batchSize, PUSH_CLAIM],
     );

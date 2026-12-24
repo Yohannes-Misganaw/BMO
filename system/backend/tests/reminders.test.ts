@@ -511,6 +511,15 @@ describe("push delivery", () => {
   const registerDevice = () =>
     request(ctx.app).post("/api/devices").set(auth()).send({ token: "device-1", platform: "android" }).expect(204);
 
+  it("holds a queued push while the account is suspended", async () => {
+    await registerDevice();
+    await deliverOne();
+    await ctx.db.query("UPDATE users SET account_status = 'suspended'");
+    expect(await scheduler.sendPendingPush()).toBe(0);
+    await ctx.db.query("UPDATE users SET account_status = 'active'");
+    expect(await scheduler.sendPendingPush()).toBe(1);
+  });
+
   it("pushes to registered devices, retrying with backoff inside one cycle", async () => {
     await registerDevice();
     push.failuresLeft = 2;

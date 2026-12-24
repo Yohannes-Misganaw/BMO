@@ -59,7 +59,7 @@ export function DeletePanel() {
             <button type="submit" disabled={busy} className={dangerButton}>
               Delete my account
             </button>
-            <button type="button" className={secondaryButton} onClick={close}>
+            <button type="button" disabled={busy} className={secondaryButton} onClick={close}>
               Cancel
             </button>
           </div>

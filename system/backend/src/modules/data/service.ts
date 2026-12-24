@@ -28,12 +28,15 @@ export class DataService {
       [userId],
     );
     const exported: ExportedTask[] = [];
+    const seriesKeys = new Map<string, number>();
     for (let start = 0; start < ids.rows.length; start += EXPORT_PAGE) {
       const page = ids.rows.slice(start, start + EXPORT_PAGE).map((r) => r.task_id);
       const found = await this.tasks.getMany(userId, page);
       for (const id of page) {
         const task = found.get(id);
-        if (task) exported.push(toExportedTask(task));
+        if (!task) continue;
+        if (task.seriesId && !seriesKeys.has(task.seriesId)) seriesKeys.set(task.seriesId, seriesKeys.size + 1);
+        exported.push(toExportedTask(task, task.seriesId ? seriesKeys.get(task.seriesId)! : null));
       }
     }
     return exported;
@@ -70,7 +73,9 @@ export class DataService {
       const categoryIds = new Map(saved.rows.map((c) => [c.name.toLowerCase(), c.category_id]));
 
       const withIds = tasks.map((task) => ({ id: randomUUID(), task }));
+      const placeInSeries = seriesAllocator();
       const rows = withIds.map(({ id, task }) => {
+        const place = placeInSeries(id, task);
         const dueAt = task.dueAt ? new Date(task.dueAt) : null;
         const done = task.isCompleted ?? false;
         return {
@@ -85,21 +90,24 @@ export class DataService {
           priority_overridden: task.priorityOverridden ?? false,
           is_completed: done,
           completed_at: done ? (task.completedAt ?? now.toISOString()) : null,
-          recurrence_rule: task.recurrence && dueAt ? anchoredRule(task.recurrence, dueAt, 0) : null,
-          series_id: task.recurrence ? id : null,
+          recurrence_rule: task.recurrence && dueAt ? anchoredRule(task.recurrence, dueAt, place.occurrence) : null,
+          series_id: place.seriesId,
+          occurrence_index: place.occurrence,
           created_at: task.createdAt ?? now.toISOString(),
         };
       });
       await tx.query(
         `INSERT INTO tasks (task_id, user_id, category_id, title, description, due_at, estimated_minutes, importance,
                             priority_score, priority_overridden, is_completed, completed_at, recurrence_rule, series_id,
-                            created_at)
+                            occurrence_index, created_at)
          SELECT task_id, $1, category_id, title, description, due_at, estimated_minutes, importance, priority_score,
-                priority_overridden, is_completed, completed_at, recurrence_rule, series_id, created_at
+                priority_overridden, is_completed, completed_at, recurrence_rule, series_id, occurrence_index,
+                created_at
          FROM jsonb_to_recordset($2::jsonb) AS r(
            task_id uuid, category_id uuid, title text, description text, due_at timestamptz, estimated_minutes int,
            importance smallint, priority_score numeric, priority_overridden boolean, is_completed boolean,
-           completed_at timestamptz, recurrence_rule jsonb, series_id uuid, created_at timestamptz)`,
+           completed_at timestamptz, recurrence_rule jsonb, series_id uuid, occurrence_index int,
+           created_at timestamptz)`,
         [userId, JSON.stringify(rows)],
       );
 
@@ -149,6 +157,18 @@ export class DataService {
     );
     return { fallback: result.rows[0]!, byName: new Map(result.rows.map((c) => [c.name.toLowerCase(), c])) };
   }
+}
+
+function seriesAllocator(): (taskId: string, task: ImportedTask) => { seriesId: string | null; occurrence: number } {
+  const ids = new Map<number, string>();
+  const taken = new Set<string>();
+  return (taskId, { series, recurrence }) => {
+    const slot = series && `${series.key}:${series.occurrence}`;
+    if (!series || !slot || taken.has(slot)) return { seriesId: recurrence ? taskId : null, occurrence: 0 };
+    taken.add(slot);
+    if (!ids.has(series.key)) ids.set(series.key, randomUUID());
+    return { seriesId: ids.get(series.key)!, occurrence: series.occurrence };
+  };
 }
 
 function missingCategories(tasks: ImportedTask[], byName: Map<string, CategoryRow>): string[] {

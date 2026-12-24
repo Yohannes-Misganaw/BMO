@@ -26,18 +26,20 @@ afterAll(async () => {
 
 async function seed() {
   const category = await request(ctx.app).post("/api/categories").set(auth()).send({ name: "Health, sport" }).expect(201);
-  await createTask({
+  const repeating = await createTask({
     title: '=SUM(1) "quoted", with comma',
-    description: "Line one\nLine two",
+    description: "  Line one\nLine two \n",
     dueAt: "2030-03-01T09:00:00.000Z",
     estimatedMinutes: 45,
     importance: 5,
     categoryId: category.body.category.id,
-    tags: ["gym", "health"],
+    tags: ["gym", "health, body", "back\\slash"],
     priorityScore: 88,
     recurrence: { unit: "week", interval: 2 },
-    subtasks: ["Warm up", "Run"],
+    subtasks: ["Warm up", "Run\nthen walk \\n"],
   });
+  const steps = repeating.body.task.subtasks as { id: string }[];
+  await request(ctx.app).patch(`/api/tasks/${repeating.body.task.id}/subtasks/${steps[0]!.id}`).set(auth()).send({ isCompleted: true }).expect(200);
   const done = await createTask({ title: "'Quoted start" });
   await request(ctx.app).patch(`/api/tasks/${done.body.task.id}`).set(auth()).send({ isCompleted: true }).expect(200);
 }
@@ -81,6 +83,8 @@ describe("export and import", () => {
     expect(preview.body.skipped.map((s: { record: number }) => s.record)).toEqual([2, 3, 4, 5]);
     expect(preview.body.skipped[1].reason).toMatch(/dueAt.*ISO 8601/);
     await exportAs("json").expect(404);
+    const untouched = await request(ctx.app).get("/api/categories").set(auth()).expect(200);
+    expect(untouched.body.categories.map((c: { name: string }) => c.name)).not.toContain("Garden");
 
     const result = await importFile("csv", csv).expect(201);
     expect(result.body.imported).toBe(1);
@@ -97,6 +101,27 @@ describe("export and import", () => {
     expect(list.body.tasks[1]).toMatchObject({ title: "New", categoryName: "Work", tags: ["Lab"] });
     const categories = await request(ctx.app).get("/api/categories").set(auth()).expect(200);
     expect(categories.body.categories).toHaveLength(3);
+  });
+
+  it.each(["json", "csv"])("keeps the occurrences of a repeating task in one series through %s", async (format) => {
+    const first = await createTask({ title: "Laundry", dueAt: "2030-01-01T09:00:00Z", recurrence: { unit: "day", interval: 1 } });
+    await request(ctx.app).patch(`/api/tasks/${first.body.task.id}`).set(auth()).send({ isCompleted: true }).expect(200);
+    const file = await exportAs(format).expect(200);
+    await switchUser();
+    await importFile(format, file.text).expect(201);
+    await importFile(format, file.text).expect(201);
+
+    const list = await request(ctx.app).get("/api/tasks").set(auth()).expect(200);
+    const copies = list.body.tasks as { id: string; seriesId: string; occurrenceIndex: number; isCompleted: boolean }[];
+    expect(copies).toHaveLength(4);
+    expect(new Set(copies.map((t) => t.seriesId)).size).toBe(2);
+    expect(copies.map((t) => t.occurrenceIndex).sort()).toEqual([0, 0, 1, 1]);
+  });
+
+  it("starts a separate series for a repeated occurrence in a file instead of failing", async () => {
+    const row = "Water,2030-01-01T09:00:00Z,day,1,0";
+    const result = await importFile("csv", ["title,due_at,repeat_unit,series,occurrence", row, row].join("\n")).expect(201);
+    expect(result.body.imported).toBe(2);
   });
 
   it("rejects files that are not exports", async () => {

@@ -124,12 +124,17 @@ export class AuthService {
     if (!user || !passwordOk) throw unauthorized("Invalid credentials");
     if (user.account_status === "suspended") throw forbidden("Account is suspended");
     if (user.deletion_scheduled_at) {
+      if (user.deletion_scheduled_at <= new Date()) throw unauthorized("Invalid credentials");
       if (!restore) {
         throw new HttpError(403, "deletion_scheduled", "This account is scheduled for deletion", {
           deletionScheduledAt: user.deletion_scheduled_at.toISOString(),
         });
       }
-      await this.db.query("UPDATE users SET deletion_scheduled_at = NULL WHERE user_id = $1", [user.user_id]);
+      const restored = await this.db.query(
+        "UPDATE users SET deletion_scheduled_at = NULL WHERE user_id = $1 AND deletion_scheduled_at > now()",
+        [user.user_id],
+      );
+      if (!restored.rowCount) throw unauthorized("Invalid credentials");
     }
     return this.issueSession(user, client);
   }
@@ -249,16 +254,27 @@ export class AuthService {
     });
     if (!recipient) return;
     const link = `${this.config.WEB_URL.replace(/\/$/, "")}/reset-password#token=${token}`;
-    await this.mailer.send({
-      to: recipient,
-      subject: "Reset your TaPS password",
-      text:
-        `Someone asked to reset the password of your TaPS account. Choose a new one here:\n\n${link}\n\n` +
-        "The link works once and expires in one hour. If this was not you, ignore this email.",
-    });
+    try {
+      await this.mailer.send({
+        to: recipient,
+        subject: "Reset your TaPS password",
+        text:
+          `Someone asked to reset the password of your TaPS account. Choose a new one here:\n\n${link}\n\n` +
+          "The link works once and expires in one hour. If this was not you, ignore this email.",
+      });
+    } catch (error) {
+      await this.db.query("DELETE FROM password_reset_tokens WHERE token_hash = $1", [hashToken(token)]);
+      throw error;
+    }
   }
 
   async resetPassword(token: string, password: string): Promise<void> {
+    const invalidLink = () =>
+      new HttpError(400, "reset_link_invalid", "This reset link has expired or was already used. Request a new one.");
+    const live = await this.db.query("SELECT 1 FROM password_reset_tokens WHERE token_hash = $1 AND expires_at > now()", [
+      hashToken(token),
+    ]);
+    if (!live.rowCount) throw invalidLink();
     const passwordHash = await bcrypt.hash(password, this.config.BCRYPT_ROUNDS);
     await withTransaction(this.db, async (tx) => {
       const used = await tx.query<{ user_id: string }>(
@@ -266,9 +282,7 @@ export class AuthService {
         [hashToken(token)],
       );
       const userId = used.rows[0]?.user_id;
-      if (!userId) {
-        throw new HttpError(400, "reset_link_invalid", "This reset link has expired or was already used. Request a new one.");
-      }
+      if (!userId) throw invalidLink();
       await tx.query("UPDATE users SET password_hash = $2 WHERE user_id = $1", [userId, passwordHash]);
       await tx.query("DELETE FROM password_reset_tokens WHERE user_id = $1", [userId]);
       await tx.query("DELETE FROM sessions WHERE user_id = $1", [userId]);

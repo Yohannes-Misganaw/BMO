@@ -9,7 +9,7 @@ import type { ImportPreview, SkippedRecord } from "@/lib/types";
 type Format = "json" | "csv";
 type Upload = { name: string; format: Format; content: string; preview: ImportPreview };
 
-const MAX_FILE_BYTES = 15 * 1024 * 1024;
+const MAX_REQUEST_BYTES = 20 * 1024 * 1024;
 
 function SkippedList({ skipped }: { skipped: SkippedRecord[] }) {
   if (!skipped.length) return null;
@@ -63,11 +63,14 @@ export function DataPanel() {
     run(async () => {
       setUpload(null);
       const format = file.name.toLowerCase().endsWith(".csv") ? "csv" : "json";
-      if (file.size > MAX_FILE_BYTES) throw new Error("Use a file smaller than 15 MB.");
+      const tooLarge = "This file is too large. Split it into files smaller than 15 MB.";
+      if (file.size > MAX_REQUEST_BYTES) throw new Error(tooLarge);
       const content = await file.text();
+      const body = JSON.stringify({ format, content });
+      if (new Blob([body]).size > MAX_REQUEST_BYTES) throw new Error(tooLarge);
       const preview = await api<ImportPreview>("/api/data/import/preview", {
         method: "POST",
-        body: JSON.stringify({ format, content }),
+        body,
       });
       setUpload({ name: file.name, format, content, preview });
     });

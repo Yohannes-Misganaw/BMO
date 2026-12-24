@@ -55,9 +55,9 @@ export function recurrenceLabel(rule: Recurrence | null): string | null {
 }
 
 const BROWSERS: [RegExp, string][] = [
-  [/Edg\//, "Edge"],
-  [/Firefox\//, "Firefox"],
-  [/Chrome\//, "Chrome"],
+  [/Edg(iOS|A)?\//, "Edge"],
+  [/(Firefox|FxiOS)\//, "Firefox"],
+  [/(Chrome|CriOS)\//, "Chrome"],
   [/Safari\//, "Safari"],
 ];
 
