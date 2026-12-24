@@ -3,14 +3,17 @@ import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:taps/data/api.dart';
 import 'package:taps/data/models.dart';
 import 'package:taps/data/session.dart';
 import 'package:taps/ui/app.dart';
+import 'package:taps/ui/glow.dart';
 import 'package:taps/ui/task_tile.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 
 import 'fake_server.dart';
+import 'fonts.dart';
 
 void main() {
   setUpAll(zones.initializeTimeZones);
@@ -83,7 +86,13 @@ void main() {
   }
 
   Finder field(String label) => find.widgetWithText(TextField, label);
-  Finder page(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+  Finder page(String label) => find.descendant(of: find.byType(GlassBar), matching: find.text(label));
+  final signIn = find.widgetWithText(FilledButton, 'Sign in');
+
+  Future<void> openAll(WidgetTester tester) async {
+    await tap(tester, page('Tasks'));
+    await tap(tester, find.widgetWithText(ChoiceChip, 'All open'));
+  }
 
   testWidgets('signs in, explains a wrong password and offers to restore a deleted account', (tester) async {
     server.routes['POST /api/auth/login'] = (body) {
@@ -96,29 +105,30 @@ void main() {
       return {'user': user, 'accessToken': 'a', 'refreshToken': 'r'};
     };
     await start(tester, signedIn: false);
-    await tap(tester, find.text('Sign in'));
+    await tap(tester, signIn);
     expect(find.text('This is needed'), findsNWidgets(2));
 
     await tester.enterText(field('Email or username'), 'sam');
     await tester.enterText(field('Password'), 'wrong');
-    await tap(tester, find.text('Sign in'));
+    await tap(tester, signIn);
     expect(find.text('Wrong email or password'), findsOneWidget);
 
     await tester.enterText(field('Password'), 'right');
-    await tap(tester, find.text('Sign in'));
+    await tap(tester, signIn);
     expect(find.textContaining('will be deleted on January 20, 2027'), findsOneWidget);
     await tap(tester, find.text('Keep my account and sign in'));
-    expect(find.text('What needs doing?'), findsOneWidget);
+    expect(find.text('Today’s focus'), findsOneWidget);
     await stop(tester);
   });
 
   testWidgets('adds a task offline and sends it once the connection is back', (tester) async {
     await start(tester);
     server.failure = Failure.unreachable;
-    await tap(tester, find.text('Or use the form'));
+    await tap(tester, find.byTooltip('Add a task'));
+    await tap(tester, find.text('Or fill in the form'));
     await tester.enterText(field('Title'), 'Write the report');
-    await tap(tester, find.text('Save'));
-    await tap(tester, find.widgetWithText(ChoiceChip, 'All open'));
+    await tap(tester, find.text('Save task'));
+    await openAll(tester);
     expect(find.descendant(of: find.byType(SliverList), matching: find.text('Write the report')), findsOneWidget);
     expect(find.text('Offline · 2 changes waiting'), findsOneWidget);
     expect(server.received, isEmpty);
@@ -133,8 +143,9 @@ void main() {
   testWidgets('offers to save a sentence as written when AI cannot read it', (tester) async {
     server.routes['POST /api/ai/parse'] = (_) => throw const ApiException(503, 'ai', 'Unavailable');
     await start(tester);
+    await tap(tester, find.byTooltip('Add a task'));
     await tester.enterText(field('Describe a task'), 'call mum tomorrow');
-    await tap(tester, find.byTooltip('Add'));
+    await tap(tester, find.text('Read my task'));
     await tap(tester, find.text('Save as written'));
     expect(server.received.single['interpret'], 'call mum tomorrow');
     await stop(tester);
@@ -156,13 +167,25 @@ void main() {
       },
     };
     await start(tester);
+    await tap(tester, find.byTooltip('Add a task'));
     await tester.enterText(field('Describe a task'), 'call mum');
-    await tap(tester, find.byTooltip('Add'));
-    expect(find.textContaining('Here is what I understood'), findsOneWidget);
-    await tap(tester, find.text('Save'));
+    await tap(tester, find.text('Read my task'));
+    expect(find.text('Here is what I understood'), findsOneWidget);
+    expect(find.text('call mum'), findsOneWidget);
+    expect(find.textContaining('Expected priority: medium. No due date'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Filled in by TaPS')), findsWidgets);
+    expect(field('Tags, separated by commas'), findsNothing);
+    await tap(tester, find.text('More fields'));
+    await tap(tester, field('Tags, separated by commas'));
+    expect(tester.widget<TextField>(field('Tags, separated by commas')).controller!.text, 'family');
+    await tap(tester, field('Length in minutes'));
+    await tester.enterText(field('Length in minutes'), '20');
+    await settle(tester);
+    expect(find.textContaining('You changed the details'), findsOneWidget);
+    await tap(tester, find.text('Save task'));
     final fields = server.received.single['fields'] as Json;
     expect(fields, containsPair('title', 'Call mum'));
-    expect(fields, containsPair('estimatedMinutes', 15));
+    expect(fields, containsPair('estimatedMinutes', 20));
     expect(fields, containsPair('tags', ['family']));
     await stop(tester);
   });
@@ -174,42 +197,60 @@ void main() {
       'fieldTimes': {'title': 'v1'},
     });
     await start(tester);
-    await tap(tester, find.widgetWithText(ChoiceChip, 'All open'));
-    await tap(tester, find.text('Report').last);
-    await tap(tester, find.text('Edit'));
+    await openAll(tester);
+    await tap(tester, find.text('Report'));
+    await tap(tester, find.byTooltip('Edit'));
     server.tasks['t'] = {
       ...server.tasks['t']!,
       'title': 'Changed elsewhere',
       'fieldTimes': {'title': 'v2'},
     };
     await session.store!.sync();
-    await tester.enterText(field('Estimate in minutes (optional)'), '45');
-    await tap(tester, find.text('Save'));
+    await tester.enterText(field('Length in minutes'), '45');
+    await tap(tester, find.text('Save task'));
     expect(server.received.single['fields'], {'estimatedMinutes': 45});
     expect(server.received.single['seen'], {'title': 'v1'});
     expect(find.text('Changed elsewhere'), findsWidgets);
     await stop(tester);
   });
 
+  testWidgets('refuses an empty title that is scrolled out of view', (tester) async {
+    server.tasks['t'] = taskJson('t', {'title': 'Report'});
+    await start(tester, size: const Size(390, 500));
+    await openAll(tester);
+    await tap(tester, find.text('Report'));
+    await tap(tester, find.byTooltip('Edit'));
+    await tester.enterText(field('Title'), ' ');
+    await tap(tester, field('Tags, separated by commas'));
+    await tap(tester, find.text('Save task'));
+    expect(find.text('Some details need another look.').hitTestable(), findsOneWidget);
+    expect(find.text('Give the task a title').hitTestable(), findsOneWidget);
+    expect(server.received, isEmpty);
+    await stop(tester);
+  });
+
   testWidgets('a repeating task needs a due date', (tester) async {
     await start(tester);
-    await tap(tester, find.text('Or use the form'));
+    await tap(tester, find.byTooltip('Add a task'));
+    await tap(tester, find.text('Or fill in the form'));
     await tester.enterText(field('Title'), 'Water plants');
     await tap(tester, find.text('Does not repeat'));
     await tap(tester, find.text('Weekly').last);
-    await tap(tester, find.text('Save'));
+    await tap(tester, find.text('Save task'));
     expect(find.textContaining('Set a due date so'), findsOneWidget);
+    expect(server.received, isEmpty);
     await stop(tester);
   });
 
   testWidgets('deletes a task only after confirmation', (tester) async {
     server.tasks['t'] = taskJson('t', {'title': 'Report'});
     await start(tester);
-    await tap(tester, find.widgetWithText(ChoiceChip, 'All open'));
-    await tap(tester, find.byTooltip('Delete “Report”'));
+    await openAll(tester);
+    await tap(tester, find.text('Report'));
+    await tap(tester, find.byTooltip('Delete'));
     await tap(tester, find.text('Cancel'));
     expect(server.received, isEmpty);
-    await tap(tester, find.byTooltip('Delete “Report”'));
+    await tap(tester, find.byTooltip('Delete'));
     await tap(tester, find.text('Delete'));
     expect(server.received.single['type'], 'task.delete');
     expect(find.text('Report'), findsNothing);
@@ -219,23 +260,91 @@ void main() {
   testWidgets('keeps the search while visiting another tab', (tester) async {
     server.tasks['t'] = taskJson('t', {'title': 'Essay'});
     await start(tester);
-    await tap(tester, field('Search'));
+    await tap(tester, page('Tasks'));
+    await tap(tester, find.byTooltip('Search'));
     await tester.enterText(field('Search'), 'essay');
-    await tap(tester, page('Settings'));
+    await tap(tester, page('You'));
     expect(field('Search'), findsNothing);
     await tap(tester, page('Tasks'));
     expect(tester.widget<TextField>(field('Search')).controller!.text, 'essay');
     await stop(tester);
   });
 
+  testWidgets('shows the day a task was finished, and one list once a sort is chosen', (tester) async {
+    final finished = DateTime.now().subtract(const Duration(days: 30));
+    server.tasks['old'] = taskJson('old', {'isCompleted': true, 'completedAt': isoTime(finished)});
+    for (final (id, title, days) in [('z', 'Zebra', 2), ('a', 'Apple', 3)]) {
+      server.tasks[id] = taskJson(id, {'title': title, 'dueAt': isoTime(DateTime.now().add(Duration(days: days)))});
+    }
+    await start(tester);
+    await tap(tester, page('Tasks'));
+    await tap(tester, find.widgetWithText(ChoiceChip, 'Completed'));
+    expect(find.textContaining(DateFormat.MMMd().format(finished)), findsOneWidget);
+
+    await tap(tester, find.widgetWithText(ChoiceChip, 'Upcoming'));
+    double top(String title) => tester.getTopLeft(find.text(title)).dy;
+    expect(top('Zebra'), lessThan(top('Apple')));
+    final dayTitles = find.byWidgetPredicate((w) => w.key is ValueKey<String> && '${w.key}'.contains('group '));
+    expect(dayTitles, findsNWidgets(2));
+    await tap(tester, find.byTooltip('Filter and sort'));
+    await tap(tester, find.text('Best match'));
+    await tap(tester, find.text('Title').last);
+    await tap(tester, find.widgetWithText(FilledButton, 'Apply'));
+    expect(top('Apple'), lessThan(top('Zebra')));
+    expect(dayTitles, findsNothing);
+    await stop(tester);
+  });
+
+  testWidgets('counts only tasks when a long list is cut short', (tester) async {
+    for (var i = 0; i < 100; i += 1) {
+      server.tasks['t$i'] = taskJson('t$i', {'dueAt': isoTime(DateTime.now().subtract(Duration(days: 2, minutes: i)))});
+    }
+    await start(tester);
+    await tap(tester, page('Tasks'));
+    expect(find.text('Showing the first 99 of 100 tasks'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('pages opened offline fill in once the connection is back', (tester) async {
+    await start(tester);
+    for (final (name, content) in [('You', 'Focus time'), ('Insights', 'Completed per day')]) {
+      server.failure = Failure.unreachable;
+      await session.store!.sync();
+      await tap(tester, page(name));
+      expect(find.text(content), findsNothing);
+      expect(find.textContaining('Cannot reach the server'), findsWidgets);
+      server.failure = Failure.none;
+      await session.store!.sync();
+      await settle(tester);
+      expect(find.text(content), findsOneWidget);
+      expect(find.textContaining('Cannot reach the server'), findsNothing);
+    }
+    await stop(tester);
+  });
+
+  testWidgets('says the plan settings were saved even when planning again fails', (tester) async {
+    server.routes['PATCH /api/preferences'] = (body) => {
+      'preferences': {...defaultPreferences, ...body},
+    };
+    await start(tester);
+    server.routes['POST /api/recommendations/daily'] = (_) => throw const ApiException(429, 'limited', 'Too many');
+    await tap(tester, page('You'));
+    await tap(tester, find.text('Daily plan and weekly review'));
+    await tester.enterText(field('Focus time a day, in hours'), '3');
+    await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+    expect(find.textContaining('Saved.'), findsOneWidget);
+    expect(find.text('Too many'), findsNothing);
+    await stop(tester);
+  });
+
   testWidgets('returns to the sign-in screen when the session is ended elsewhere', (tester) async {
     await start(tester);
-    await tap(tester, page('Settings'));
-    await tap(tester, find.text('Account'));
+    await tap(tester, page('You'));
+    await tap(tester, find.text('Signed-in devices'));
     server.failure = Failure.signedOut;
     await tester.pump(const Duration(seconds: 9));
     await settle(tester);
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(signIn, findsOneWidget);
     expect(find.textContaining('You were signed out'), findsOneWidget);
     await stop(tester);
   });
@@ -271,6 +380,40 @@ void main() {
       'recommendationDue': false,
       'weeklyReview': {'readAt': null, 'summary': long, 'notice': null},
     };
+    server.routes['POST /api/ai/parse'] = (_) => {
+      'suggestion': {
+        'title': long,
+        'description': long,
+        'dueAt': soon,
+        'estimatedMinutes': 95,
+        'importance': 5,
+        'tags': ['Unbreakablelongtagwithoutspacesinitatallreally'],
+        'categoryId': 'c-academic',
+        'categoryName': 'Academic',
+        'priorityScore': 100,
+        'source': 'rules',
+      },
+    };
+    server.routes['GET /api/insights/weekly-review'] = (_) => {
+      'review': {
+        'id': 'w',
+        'periodStart': '2026-12-14T00:00:00.000Z',
+        'periodEnd': '2026-12-20T00:00:00.000Z',
+        'summary': long,
+        'notice': long,
+        'suggestions': [long, 'Short'],
+        'source': 'openai',
+        'readAt': soon,
+        'counts': {'completed': 12, 'deferred': 1, 'overdue': 0},
+        'completed': [
+          for (var i = 0; i < 5; i += 1) {'title': long},
+        ],
+        'deferred': [
+          {'title': long},
+        ],
+        'overdue': <Json>[],
+      },
+    };
     server.routes['GET /api/notifications'] = (_) => {
       'notifications': [
         {
@@ -288,41 +431,55 @@ void main() {
   }
 
   Future<void> visitEverything(WidgetTester tester, Future<void> Function(String screen) check) async {
+    Future<void> back() async {
+      final finder = find.byTooltip('Back').evaluate().isEmpty ? find.byTooltip('Close') : find.byTooltip('Back');
+      await tester.tap(finder.last);
+      await settle(tester);
+    }
+
+    await check('Home');
+    await tap(tester, find.byTooltip('Reminders, 12 unread'));
+    await check('Reminders');
+    await back();
+    await openAll(tester);
     await check('Tasks');
-    await tap(tester, find.widgetWithText(ChoiceChip, 'All open'));
-    await tap(tester, find.descendant(of: find.byType(TaskTile), matching: find.textContaining('0 A very long')).first);
-    await check('Opened task');
-    await tap(tester, find.text('Edit'));
-    await check('Task form');
-    await tap(tester, find.byType(CloseButton));
-    await tap(tester, find.textContaining('Filters'));
+    await tap(tester, find.byTooltip('Search'));
+    await check('Search');
+    await tap(tester, find.byTooltip('Close search'));
+    await tap(tester, find.byTooltip('Filter and sort'));
     await check('Filters');
     await tap(tester, find.text('Apply'));
-    for (final name in ['Insights', 'Reminders', 'Settings']) {
-      final icon = {
-        'Insights': Icons.insights,
-        'Reminders': Icons.notifications_outlined,
-        'Settings': Icons.settings_outlined,
-      }[name]!;
-      await tester.tap(find.byIcon(icon).first);
-      await settle(tester);
+    await tap(tester, find.descendant(of: find.byType(TaskTile), matching: find.textContaining('0 A very long')).first);
+    await check('Opened task');
+    await tap(tester, find.byTooltip('Edit'));
+    await check('Task form');
+    await back();
+    await back();
+    await tap(tester, find.byTooltip('Add a task'));
+    await check('Add a task');
+    await tester.enterText(field('Describe a task'), 'A very long sentence about everything I have to do ' * 6);
+    await tap(tester, find.text('Read my task'));
+    await check('What TaPS understood');
+    await tap(tester, find.text('More fields'));
+    await check('Every field of a new task');
+    await back();
+    await back();
+    await tap(tester, page('Insights'));
+    await check('Insights');
+    await tap(tester, page('You'));
+    await check('You');
+    for (final name in [
+      'Reminder rules',
+      'Daily plan and weekly review',
+      'Categories',
+      'Working hours and time zone',
+      'Signed-in devices',
+      'Your data and account',
+    ]) {
+      await tap(tester, find.widgetWithText(ListTile, name));
       await check(name);
+      await back();
     }
-    await tap(tester, find.text('Account'));
-    await check('Account');
-  }
-
-  for (final (name, size, text) in [
-    ('small phone', const Size(320, 640), 1.0),
-    ('phone with text twice as large', const Size(360, 740), 2.0),
-    ('desktop window', const Size(1280, 800), 1.0),
-  ]) {
-    testWidgets('every screen fits a $name', (tester) async {
-      fillWithWorstCase();
-      await start(tester, size: size, text: text);
-      await visitEverything(tester, (screen) async => expect(tester.takeException(), isNull, reason: screen));
-      await stop(tester);
-    });
   }
 
   bool isReadableText(Element element) =>
@@ -348,6 +505,26 @@ void main() {
       await stop(tester);
     });
   }
+
+  group('with the real fonts', () {
+    setUpAll(loadFonts);
+
+    for (final (name, size, text) in [
+      ('small phone', const Size(320, 640), 1.0),
+      ('phone with text twice as large', const Size(360, 740), 2.0),
+      ('desktop window', const Size(1280, 800), 1.0),
+    ]) {
+      testWidgets('every screen fits a $name', (tester) async {
+        fillWithWorstCase();
+        await start(tester, size: size, text: text);
+        await visitEverything(
+          tester,
+          (screen) async => expect(tester.takeException()?.toString(), isNull, reason: screen),
+        );
+        await stop(tester);
+      });
+    }
+  });
 }
 
 bool _isHidden(Element element) {

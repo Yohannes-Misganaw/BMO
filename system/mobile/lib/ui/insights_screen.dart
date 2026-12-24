@@ -8,17 +8,32 @@ import '../data/api.dart';
 import '../data/models.dart';
 import '../format.dart';
 import 'app.dart';
+import 'glow.dart';
 import 'kit.dart';
+import 'theme.dart';
 
-class InsightsScreen extends StatelessWidget {
+class InsightsScreen extends StatefulWidget {
   const InsightsScreen({super.key});
+
+  @override
+  State<InsightsScreen> createState() => _InsightsScreenState();
+}
+
+class _InsightsScreenState extends State<InsightsScreen> {
+  String _period = 'week';
 
   @override
   Widget build(BuildContext context) => PageBody(
     children: [
-      Semantics(header: true, child: Text('Insights', style: Theme.of(context).textTheme.headlineSmall)),
+      PageTitle(
+        'Insights',
+        actions: [
+          for (final (value, label) in [('week', '7 days'), ('month', '30 days')])
+            Choice(label: Text(label), isSelected: _period == value, onSelected: () => setState(() => _period = value)),
+        ],
+      ),
+      StatsPanel(key: ValueKey(_period), period: _period),
       const WeeklyPanel(),
-      const StatsPanel(),
     ],
   );
 }
@@ -30,22 +45,14 @@ class WeeklyPanel extends StatefulWidget {
   State<WeeklyPanel> createState() => _WeeklyPanelState();
 }
 
-class _WeeklyPanelState extends State<WeeklyPanel> {
+class _WeeklyPanelState extends State<WeeklyPanel> with LoadsWhenOnline {
   static const _reviewPath = '/api/insights/weekly-review';
-  bool _started = false;
   Json? _review;
   Json? _prefs;
   Status? _status;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
+  Future<void> load() async {
     final store = StoreScope.of(context);
     try {
       final (review, prefs) = await (store.cached(_reviewPath), store.cached('/api/preferences')).wait;
@@ -54,6 +61,7 @@ class _WeeklyPanelState extends State<WeeklyPanel> {
       setState(() {
         _review = found == null ? null : Map<String, dynamic>.from(found);
         _prefs = Map<String, dynamic>.from(prefs.data['preferences'] as Map);
+        _status = null;
       });
       if (found == null || found['readAt'] != null || review.savedAt != null) return;
       await store.api.post('$_reviewPath/${found['id']}/read');
@@ -70,32 +78,19 @@ class _WeeklyPanelState extends State<WeeklyPanel> {
     return (a ?? b)!.error;
   }
 
-  Future<void> _schedule({int? day, String? time}) async {
-    final store = StoreScope.of(context);
-    try {
-      final body = await store.api.patch('/api/preferences', {'weeklyReviewDay': ?day, 'weeklyReviewTime': ?time});
-      if (!mounted) return;
-      setState(() {
-        _prefs = Map<String, dynamic>.from(body['preferences'] as Map);
-        _status = success('Saved.');
-      });
-      await store.cached('/api/preferences');
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _status = failure(error));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final (review, prefs) = (_review, _prefs);
-    final online = StoreScope.of(context).online;
+    final p = Palette.of(context);
     final text = Theme.of(context).textTheme;
     final counts = review?['counts'] as Map?;
     final arrives = prefs == null
         ? ''
-        : '${weekdays[prefs['weeklyReviewDay'] as int]} at ${clockOf(prefs['weeklyReviewTime'] as String).format(context)}';
+        : '${weekdays[prefs['weeklyReviewDay'] as int]} at ${clockName(context, prefs['weeklyReviewTime'] as String)}';
     return Panel(
       title: 'Weekly review',
+      isGlass: true,
+      trailing: review?['source'] == 'openai' ? Tag('Written by AI', color: p.violet, background: p.violetSoft) : null,
       description: review == null
           ? null
           : '${formatDate(parseTime(review['periodStart'])!)} to ${formatDate(parseTime(review['periodEnd'])!)}',
@@ -104,48 +99,31 @@ class _WeeklyPanelState extends State<WeeklyPanel> {
         children: [
           if (prefs == null && _status == null) const Text('Loading your review…'),
           if (prefs != null && review == null) Text('Your first review arrives $arrives.'),
-          if (review?['summary'] case final String summary) Text(summary),
+          if (review?['summary'] case final String summary) Text(summary, style: text.bodyLarge),
           if (review?['notice'] case final String notice) Text(notice, style: text.bodySmall),
           if (review?['suggestions'] case final List<dynamic> suggestions when suggestions.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Text('For next week', style: text.titleSmall),
-            for (final s in suggestions) Text('• $s'),
+            for (final s in suggestions)
+              Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(18)),
+                child: Text('$s'),
+              ),
           ],
           if (review != null)
             for (final (title, key) in [('Completed', 'completed'), ('Deferred', 'deferred'), ('Overdue', 'overdue')])
               if ((counts![key] as int) > 0) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 Text('$title ${counts[key]}', style: text.titleSmall),
                 for (final task in objects(review[key]).take(5))
                   Text(task['title'] as String, overflow: TextOverflow.ellipsis),
                 if ((counts[key] as int) > 5) Text('and ${(counts[key] as int) - 5} more', style: text.bodySmall),
               ],
-          if (prefs != null) ...[
-            const SizedBox(height: 16),
-            if (review != null) ...[Text('Arrives $arrives', style: text.bodySmall), const SizedBox(height: 8)],
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                DropdownMenu<int>(
-                  label: const Text('Day'),
-                  enabled: online,
-                  initialSelection: prefs['weeklyReviewDay'] as int,
-                  requestFocusOnTap: false,
-                  dropdownMenuEntries: [
-                    for (final (index, name) in weekdays.indexed) DropdownMenuEntry(value: index, label: name),
-                  ],
-                  onSelected: (day) => day == null ? null : _schedule(day: day),
-                ),
-                if (online)
-                  ClockField(
-                    label: 'Time',
-                    value: prefs['weeklyReviewTime'] as String,
-                    onChanged: (time) => _schedule(time: time),
-                  ),
-              ],
-            ),
+          if (prefs != null && review != null) ...[
+            const SizedBox(height: 14),
+            Text('The next one arrives $arrives.', style: text.bodySmall),
           ],
           StatusLine(_status),
         ],
@@ -155,39 +133,31 @@ class _WeeklyPanelState extends State<WeeklyPanel> {
 }
 
 class StatsPanel extends StatefulWidget {
-  const StatsPanel({super.key});
+  const StatsPanel({super.key, required this.period});
+  final String period;
 
   @override
   State<StatsPanel> createState() => _StatsPanelState();
 }
 
-class _StatsPanelState extends State<StatsPanel> {
-  String _period = 'week';
+class _StatsPanelState extends State<StatsPanel> with LoadsWhenOnline {
   Json? _stats;
   DateTime? _savedAt;
   Status? _status;
-  bool _started = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    final period = _period;
+  Future<void> load() async {
+    final period = widget.period;
     try {
       final (:data, :savedAt) = await StoreScope.of(context).cached('/api/insights/stats?period=$period');
-      if (!mounted || period != _period) return;
+      if (!mounted || period != widget.period) return;
       setState(() {
         _stats = Map<String, dynamic>.from(data['stats'] as Map);
         _savedAt = savedAt;
         _status = null;
       });
     } on ApiException catch (error) {
-      if (!mounted || period != _period) return;
+      if (!mounted || period != widget.period) return;
       setState(() {
         _stats = null;
         _status = failure(error);
@@ -198,121 +168,156 @@ class _StatsPanelState extends State<StatsPanel> {
   @override
   Widget build(BuildContext context) {
     final stats = _stats;
-    return Panel(
-      title: 'Your progress',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'week', label: Text('Last 7 days')),
-                ButtonSegment(value: 'month', label: Text('Last 30 days')),
-              ],
-              selected: {_period},
-              onSelectionChanged: (chosen) {
-                setState(() {
-                  _period = chosen.single;
-                  _stats = null;
-                  _status = null;
-                });
-                unawaited(_load());
-              },
-            ),
-          ),
-          StatusLine(_status),
-          if (stats == null && _status == null)
-            const Padding(padding: EdgeInsets.only(top: 12), child: Text('Loading statistics…')),
-          if (stats != null) ..._numbers(context, stats),
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _numbers(BuildContext context, Json stats) {
-    final text = Theme.of(context).textTheme;
+    if (stats == null) return _status == null ? const Text('Loading statistics…') : StatusLine(_status);
+    final small = Theme.of(context).textTheme.bodySmall;
     final totals = stats['totals'] as Map;
     final change = (totals['completed'] as int) - (totals['previousCompleted'] as int);
-    final before = stats['period'] == 'week' ? 'the 7 days before' : 'the 30 days before';
+    final before = widget.period == 'week' ? 'the 7 days before' : 'the 30 days before';
     final comparison = change == 0
         ? 'Same as $before'
         : '${change.abs()} ${change > 0 ? 'more' : 'fewer'} than $before';
-    final categories = objects(stats['categories']);
-    return [
-      const SizedBox(height: 12),
-      if (_savedAt case final at?) Text('Offline. These numbers are from ${formatDateTime(at)}.'),
-      if (stats['enoughHistory'] != true)
-        const Text('You have less than a week of history. These numbers get more useful as you keep using TaPS.'),
-      const SizedBox(height: 12),
-      for (final (label, value, detail) in [
-        ('Completed', '${totals['completed']}', comparison),
-        ('Deferred', '${totals['deferred']}', 'Moved to a later date'),
-        ('Average lead time', formatLead(totals['averageLeadHours'] as num?), 'From creation to completion'),
-      ])
-        MergeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(label),
-                      Text(detail, style: text.bodySmall),
-                    ],
-                  ),
-                ),
-                Text(value, style: text.titleLarge),
-              ],
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        if (_savedAt case final at?) Text('Offline. These numbers are from ${formatDateTime(at)}.', style: small),
+        if (stats['enoughHistory'] != true)
+          Text(
+            'You have less than a week of history. These numbers get more useful as you keep using TaPS.',
+            style: small,
           ),
-        ),
-      const SizedBox(height: 12),
-      Text('Completed per day', style: text.titleSmall),
-      const SizedBox(height: 8),
-      DailyBars(
-        days: [for (final d in objects(stats['days'])) (date: d['date'] as String, count: d['completed'] as int)],
-      ),
-      const SizedBox(height: 16),
-      Text('Completion rate by category', style: text.titleSmall),
-      Text('Finished tasks out of those finished or due in this period', style: text.bodySmall),
-      const SizedBox(height: 8),
-      if (categories.isEmpty) const Text('Nothing was finished or due in this period.'),
-      for (final c in categories)
-        MergeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+        ToneCard(
+          tone: Tone.cobalt,
+          radius: 28,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MergeSemantics(
+                child: Row(
                   children: [
-                    Expanded(child: Text(c['name'] as String, overflow: TextOverflow.ellipsis)),
-                    const SizedBox(width: 8),
-                    Flexible(
+                    Expanded(
                       child: Text(
-                        textAlign: TextAlign.end,
-                        '${((c['rate'] as num) * 100).round()}% (${c['completed']} of ${c['total']})',
+                        'Completed per day',
+                        style: Theme.of(context).textTheme.titleSmall!.copyWith(color: Colors.white),
                       ),
+                    ),
+                    Text(
+                      '${totals['completed']}',
+                      semanticsLabel: '${totals['completed']} in all',
+                      style: monoStyle(32, color: Colors.white),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                ExcludeSemantics(
-                  child: LinearProgressIndicator(
-                    value: (c['rate'] as num).toDouble(),
-                    minHeight: 8,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ],
-            ),
+              ),
+              Text(comparison),
+              const SizedBox(height: 14),
+              DailyBars(
+                days: [
+                  for (final d in objects(stats['days'])) (date: d['date'] as String, count: d['completed'] as int),
+                ],
+              ),
+            ],
           ),
         ),
-    ];
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              for (final (label, value, detail) in [
+                ('Deferred', '${totals['deferred']}', 'Moved to a later date'),
+                ('Average lead time', formatLead(totals['averageLeadHours'] as num?), 'From adding to finishing'),
+              ])
+                Expanded(
+                  child: _Number(label: label, value: value, detail: detail),
+                ),
+            ],
+          ),
+        ),
+        CategoryRates(categories: objects(stats['categories'])),
+      ],
+    );
   }
+}
+
+class _Number extends StatelessWidget {
+  const _Number({required this.label, required this.value, required this.detail});
+  final String label;
+  final String value;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return MergeSemantics(
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: Palette.of(context).surface, borderRadius: BorderRadius.circular(24)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: text.labelMedium),
+            const Spacer(),
+            const SizedBox(height: 6),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(value, style: monoStyle(26)),
+            ),
+            const SizedBox(height: 4),
+            Text(detail, style: text.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CategoryRates extends StatelessWidget {
+  const CategoryRates({super.key, required this.categories});
+  final List<Json> categories;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    title: 'Completion rate by category',
+    description: 'Finished tasks out of those finished or due in this period',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (categories.isEmpty) const Text('Nothing was finished or due in this period.'),
+        for (final c in categories)
+          MergeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    children: [
+                      Text(c['name'] as String),
+                      Text(
+                        '${((c['rate'] as num) * 100).round()}% (${c['completed']} of ${c['total']})',
+                        style: monoStyle(13, color: Palette.of(context).ink2),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ExcludeSemantics(
+                    child: LinearProgressIndicator(
+                      value: (c['rate'] as num).toDouble(),
+                      minHeight: 10,
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 class DailyBars extends StatelessWidget {
@@ -323,8 +328,7 @@ class DailyBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final small = Theme.of(context).textTheme.bodySmall!;
+    final small = Theme.of(context).textTheme.labelSmall!.copyWith(color: Colors.white);
     final most = days.map((d) => d.count).fold(1, max);
     final peak = days.indexWhere((d) => d.count == most);
     final compact = days.length > 7;
@@ -346,13 +350,17 @@ class DailyBars extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        if (index == peak) ExcludeSemantics(child: Text('${day.count}', style: small, softWrap: false)),
+                        if (index == peak)
+                          ExcludeSemantics(
+                            child: Text('${day.count}', style: monoStyle(12, color: Colors.white), softWrap: false),
+                          ),
                         Container(
-                          height: day.count / most * _height,
-                          constraints: const BoxConstraints(maxWidth: 24),
+                          height: max(day.count / most * _height, 4),
+                          constraints: const BoxConstraints(maxWidth: 40),
+                          margin: EdgeInsets.symmetric(horizontal: compact ? 0 : 3),
                           decoration: BoxDecoration(
-                            color: scheme.primary,
-                            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                            color: index == days.length - 1 ? Colors.white : const Color(0x80FFFFFF),
+                            borderRadius: BorderRadius.circular(compact ? 3 : 9),
                           ),
                         ),
                       ],
@@ -362,8 +370,7 @@ class DailyBars extends StatelessWidget {
               ),
           ],
         ),
-        Divider(height: 1, color: scheme.outline),
-        const SizedBox(height: 4),
+        const SizedBox(height: 8),
         ExcludeSemantics(
           child: compact
               ? Row(

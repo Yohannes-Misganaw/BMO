@@ -11,6 +11,7 @@ import 'package:taps/data/models.dart';
 import 'package:taps/data/reminders.dart';
 import 'package:taps/data/session.dart';
 import 'package:taps/ui/app.dart';
+import 'package:taps/ui/glow.dart';
 import 'package:taps/ui/task_tile.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 
@@ -33,6 +34,7 @@ void main() {
   zones.initializeTimeZones();
 
   Finder field(String label) => find.widgetWithText(TextField, label);
+  Finder page(String label) => find.descendant(of: find.byType(GlassBar), matching: find.text(label));
 
   Future<void> capture(WidgetTester tester, String name) async {
     if (_screenshots.isEmpty) return;
@@ -96,28 +98,35 @@ void main() {
     }
 
     var session = await open();
-    await tap(tester, find.text('New here? Create an account'));
+    await tap(tester, find.text('Create an account'));
     await type(tester, 'Email', '$username@example.com');
     await type(tester, 'Username', username);
     await type(tester, 'Password', _password);
     await tap(tester, find.widgetWithText(FilledButton, 'Create account'));
 
-    await until(tester, 'opens the task list', () => field('Describe a task').evaluate().isNotEmpty);
+    await see(tester, 'Today’s focus');
+    await tap(tester, find.byTooltip('Add a task'));
     await type(tester, 'Describe a task', 'Submit the thesis draft tomorrow 5pm urgent');
-    await tap(tester, find.byTooltip('Add'));
-    await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+    await tap(tester, find.text('Read my task'));
+    await see(tester, 'Here is what I understood');
+    await capture(tester, 'understood');
+    await tap(tester, find.widgetWithText(FilledButton, 'Save task'));
     final store = session.store!;
     await until(tester, 'sends the task', () => store.pending == 0 && store.tasks.length == 1);
-    await capture(tester, 'tasks');
+    await capture(tester, 'home');
     final task = store.tasks.values.single;
     expect(task.dueAt, isNotNull);
 
     cable.unplugged = true;
+    await tap(tester, page('Tasks'));
     await tap(tester, find.widgetWithText(ChoiceChip, 'All open'));
+    await capture(tester, 'tasks');
     await tap(tester, find.descendant(of: find.byType(TaskTile), matching: find.textContaining('hesis')));
-    await tap(tester, find.text('Edit'));
+    await tap(tester, find.byTooltip('Edit'));
     await type(tester, 'Title', 'Thesis from the app');
-    await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+    await tap(tester, find.widgetWithText(FilledButton, 'Save task'));
+    await capture(tester, 'task');
+    await tap(tester, find.byTooltip('Back'));
     await see(tester, 'Offline · 1 change waiting');
     await capture(tester, 'offline');
 
@@ -141,20 +150,23 @@ void main() {
     expect(saved.estimatedMinutes, 45);
     expect(session.store!.tasks.values.single.title, saved.title);
 
-    for (final (name, icon) in [
-      ('insights', Icons.insights),
-      ('reminders', Icons.notifications_outlined),
-      ('settings', Icons.settings_outlined),
-    ]) {
-      await tap(tester, find.byIcon(icon));
+    for (final name in ['Insights', 'You']) {
+      await tap(tester, page(name));
       await tester.pump(const Duration(seconds: 2));
       expect(tester.takeException(), isNull);
-      await capture(tester, name);
+      await capture(tester, name.toLowerCase());
     }
+    await tap(tester, page('Home'));
+    await tap(tester, find.byTooltip('Reminders'));
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
+    expect(find.text('No reminders right now.'), findsOneWidget);
+    expect(find.textContaining('Cannot reach the server'), findsNothing);
+    await capture(tester, 'reminders');
 
     await other.delete('/api/auth/me', {'password': _password});
     await session.forget(discardChanges: true);
-    await see(tester, 'Welcome back');
+    await see(tester, 'Know what to do next, and why.');
     expect(await vault.read(), isNull);
   });
 }

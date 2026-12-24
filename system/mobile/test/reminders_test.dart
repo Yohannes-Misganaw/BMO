@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taps/data/changes.dart';
+import 'package:taps/data/api.dart';
 import 'package:taps/data/database.dart';
 import 'package:taps/data/models.dart';
 import 'package:taps/data/reminders.dart';
@@ -232,6 +233,86 @@ void main() {
           store.close();
         }
       }
+    });
+
+    test('clears every page, but not what arrived meanwhile, and stops when the server fails', () async {
+      await open(canSchedule: true);
+      var kept = [
+        for (final (i, id) in ['a', 'b', 'c', 'd', 'e'].indexed) _notification(id, ago: Duration(minutes: i + 1)),
+      ];
+      server.routes['GET /api/notifications'] = (_) {
+        final before = server.urls.last.queryParameters['before'];
+        final found = [
+          for (final n in kept)
+            if (before == null || (n['deliveredAt'] as String).compareTo(before) < 0) n,
+        ];
+        return {'notifications': found.take(2).toList(), 'unreadCount': kept.length, 'hasMore': found.length > 2};
+      };
+      for (final n in [...kept]) {
+        server.routes['POST /api/notifications/${n['id']}/dismiss'] = (_) {
+          kept = [
+            if (n['task']['title'] == 'c') {..._notification('new'), 'deliveredAt': '2126-01-01T00:00:00.000Z'},
+            for (final k in kept)
+              if (k != n) k,
+          ];
+          return const {};
+        };
+      }
+      await center.refresh();
+      await center.dismissAll();
+      expect([for (final n in center.notifications) n.title], ['new']);
+
+      server.routes['POST /api/notifications/${kept.single['id']}/dismiss'] = (_) =>
+          throw const ApiException(500, 'broken', 'Not now');
+      await center.dismissAll();
+      expect((center.notifications.length, center.error), (1, 'Not now'));
+    });
+
+    test('loads again when the connection returns or the list is opened', () async {
+      await open(canSchedule: true);
+      Future<void> recovery() async {
+        for (var i = 0; i < 200 && center.error != null; i += 1) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(center.error, isNull);
+      }
+
+      Future<void> fail() async {
+        server.failure = Failure.unreachable;
+        await center.refresh();
+        expect(center.error, isNotNull);
+      }
+
+      await fail();
+      await store.sync();
+      server.failure = Failure.none;
+      await store.sync();
+      await recovery();
+
+      await fail();
+      server.failure = Failure.none;
+      center.show(isShown: true);
+      await recovery();
+    });
+
+    test('ignores an answer that arrives after a newer one', () async {
+      await open(canSchedule: true);
+      final slow = Completer<void>();
+      server.beforeRoute = (path) => path == '/api/notifications' && !slow.isCompleted ? slow.future : null;
+      server.routes['GET /api/notifications'] = (_) => throw const ApiException(500, 'broken', 'Old answer');
+      final first = center.refresh();
+      await Future<void>.delayed(Duration.zero);
+      server.beforeRoute = null;
+      server.routes['GET /api/notifications'] = (_) => {
+        'notifications': [_notification('fresh')],
+        'unreadCount': 1,
+        'hasMore': false,
+      };
+      await center.refresh();
+      server.routes['GET /api/notifications'] = (_) => throw const ApiException(500, 'broken', 'Old answer');
+      slow.complete();
+      await first;
+      expect((center.error, center.notifications.single.title), (null, 'fresh'));
     });
 
     test('drops a reminder that was already handled elsewhere', () async {

@@ -16,32 +16,53 @@ import '../data/session.dart';
 import '../format.dart';
 import 'app.dart';
 import 'kit.dart';
+import 'theme.dart';
 
-class AccountScreen extends StatelessWidget {
-  const AccountScreen({super.key});
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final session = SessionScope.of(context);
-    final user = session.user;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Account')),
-      body: user == null
-          ? null
-          : PageBody(
-              children: [
-                if (!session.staysSignedIn)
-                  const Callout(
-                    text: 'This device has no working secure storage, so you will need to sign in again next time.',
-                  ),
-                ProfilePanel(user: user),
-                const SessionsPanel(),
-                const DataPanel(),
-                const DeletePanel(),
-              ],
-            ),
-    );
-  }
+  Widget build(BuildContext context) => SubPage(
+    title: 'Profile',
+    child: switch (SessionScope.of(context).user) {
+      final user? => PageBody(children: [ProfilePanel(user: user)]),
+      null => const SizedBox.shrink(),
+    },
+  );
+}
+
+class DevicesPage extends StatelessWidget {
+  const DevicesPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SubPage(
+    title: 'Signed-in devices',
+    child: PageBody(children: [SessionsPanel()]),
+  );
+}
+
+class DataPage extends StatelessWidget {
+  const DataPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SubPage(
+    title: 'Your data and account',
+    child: PageBody(children: [DataPanel(), DeletePanel()]),
+  );
+}
+
+Future<bool> agreeToLoseChanges(BuildContext context, Session session, String action) async {
+  final unsent = await session.unsentAfterSync();
+  if (!context.mounted) return false;
+  if (unsent == 0) return true;
+  return confirm(
+    context,
+    title: 'Some changes were not sent',
+    text:
+        '${plural(unsent, 'change')} ${unsent == 1 ? 'has' : 'have'} not reached your account yet. '
+        'Signing out now discards ${unsent == 1 ? 'it' : 'them'}.',
+    action: action,
+  );
 }
 
 class Avatar extends StatefulWidget {
@@ -88,7 +109,12 @@ class _AvatarState extends State<Avatar> {
     child: CircleAvatar(
       radius: widget.size / 2,
       foregroundImage: _picture == null ? null : MemoryImage(_picture!),
-      child: Text(widget.user.name.characters.first.toUpperCase()),
+      backgroundColor: Palette.of(context).violetSoft,
+      child: Text(
+        widget.user.initials,
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(fontSize: widget.size * 0.32, fontWeight: FontWeight.w600, color: Palette.of(context).ink),
+      ),
     ),
   );
 }
@@ -209,7 +235,7 @@ class _ProfilePanelState extends State<ProfilePanel> {
   Widget build(BuildContext context) {
     final zones = {_timezone, ...tz.timeZoneDatabase.locations.keys}.toList();
     return Panel(
-      title: 'Profile',
+      title: 'About you',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -360,24 +386,6 @@ class _SessionsPanelState extends State<SessionsPanel> {
     });
   });
 
-  Future<bool> _agreeToLose(Session session, String action) async {
-    final unsent = await session.unsentAfterSync();
-    if (!mounted) return false;
-    if (unsent == 0) return true;
-    return confirm(
-      context,
-      title: 'Some changes were not sent',
-      text:
-          '${plural(unsent, 'change')} ${unsent == 1 ? 'has' : 'have'} not reached your account yet. '
-          'Signing out now discards ${unsent == 1 ? 'it' : 'them'}.',
-      action: action,
-    );
-  }
-
-  Future<void> _signOut() => _run((session) async {
-    if (await _agreeToLose(session, 'Sign out')) await session.logout();
-  });
-
   Future<void> _signOutEverywhere() async {
     final agreed = await confirm(
       context,
@@ -387,7 +395,7 @@ class _SessionsPanelState extends State<SessionsPanel> {
     );
     if (!agreed || !mounted) return;
     await _run((session) async {
-      if (!await _agreeToLose(session, 'Sign out everywhere')) return;
+      if (!await agreeToLoseChanges(context, session, 'Sign out everywhere')) return;
       await session.api.delete('/api/auth/sessions');
       await session.forget(discardChanges: true);
     });
@@ -395,7 +403,7 @@ class _SessionsPanelState extends State<SessionsPanel> {
 
   @override
   Widget build(BuildContext context) => Panel(
-    title: 'Signed-in devices',
+    title: 'Where you are signed in',
     description: 'Sign out a device you no longer use or do not recognize.',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -411,14 +419,8 @@ class _SessionsPanelState extends State<SessionsPanel> {
                 ? null
                 : TextButton(onPressed: _busy ? null : () => _revoke(s), child: const Text('Sign out')),
           ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.tonal(onPressed: _busy ? null : _signOut, child: const Text('Sign out')),
-            OutlinedButton(onPressed: _busy ? null : _signOutEverywhere, child: const Text('Sign out everywhere')),
-          ],
-        ),
+        const SizedBox(height: 8),
+        OutlinedButton(onPressed: _busy ? null : _signOutEverywhere, child: const Text('Sign out everywhere')),
         StatusLine(_status),
       ],
     ),
@@ -556,7 +558,7 @@ class _DataPanelState extends State<DataPanel> {
     final shown = objects(preview?['tasks']);
     final created = List<String>.from(preview?['newCategories'] as List? ?? const []);
     return Panel(
-      title: 'Your data',
+      title: 'Tasks in and out',
       description: 'Save every task to a file, or bring tasks in from a TaPS export or a CSV file.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
