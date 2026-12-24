@@ -15,6 +15,9 @@ const envSchema = z.object({
   AI_DAILY_RECOMMENDATION_QUOTA: z.coerce.number().int().nonnegative().default(10),
   AI_DAILY_REMINDER_QUOTA: z.coerce.number().int().nonnegative().default(50),
   REMINDER_TICK_MS: z.coerce.number().int().nonnegative().default(30_000),
+  WEB_URL: z.string().url().default("http://localhost:3000"),
+  SMTP_URL: z.string().optional().transform((value) => value || undefined),
+  MAIL_FROM: z.string().default("TaPS <no-reply@taps.local>"),
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
 });
 

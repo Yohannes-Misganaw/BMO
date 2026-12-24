@@ -8,6 +8,12 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
 });
 
+const longDate = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "long", day: "numeric" });
+
+export function formatDate(iso: string): string {
+  return longDate.format(new Date(iso));
+}
+
 export function formatDue(iso: string | null): string | null {
   return iso ? dateTime.format(new Date(iso)) : null;
 }
@@ -46,4 +52,28 @@ export function recurrenceLabel(rule: Recurrence | null): string | null {
   if (!rule) return null;
   const [single, plural] = UNIT_WORDS[rule.unit];
   return rule.interval === 1 ? single : `Every ${rule.interval} ${plural}`;
+}
+
+const BROWSERS: [RegExp, string][] = [
+  [/Edg(iOS|A)?\//, "Edge"],
+  [/(Firefox|FxiOS)\//, "Firefox"],
+  [/(Chrome|CriOS)\//, "Chrome"],
+  [/Safari\//, "Safari"],
+];
+
+const SYSTEMS: [RegExp, string][] = [
+  [/Android/, "Android"],
+  [/iPhone|iPad/, "iOS"],
+  [/Windows/, "Windows"],
+  [/Mac OS X/, "macOS"],
+  [/Linux/, "Linux"],
+];
+
+export function describeDevice(userAgent: string | null): string {
+  if (!userAgent) return "Unknown device";
+  const match = (list: [RegExp, string][]) => list.find(([pattern]) => pattern.test(userAgent))?.[1];
+  const app = userAgent.startsWith("TaPS/") ? "TaPS app" : match(BROWSERS);
+  const system = match(SYSTEMS);
+  if (!app) return userAgent.slice(0, 60);
+  return system ? `${app} on ${system}` : app;
 }

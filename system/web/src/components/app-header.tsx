@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Avatar } from "@/components/avatar";
 import { NotificationBell } from "@/components/notification-bell";
 import { useAuth } from "@/lib/auth-context";
 
@@ -20,7 +21,15 @@ export function AppHeader() {
           <Link href="/settings" className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
             Settings
           </Link>
-          <span className="px-1 text-slate-600">{user?.displayName ?? user?.username}</span>
+          {user && (
+            <Link
+              href="/account"
+              className="flex items-center gap-2 rounded-lg px-2 py-1 text-slate-600 hover:bg-slate-100 hover:text-slate-800"
+            >
+              <Avatar user={user} size={24} />
+              <span className="max-w-32 truncate">{user.displayName ?? user.username}</span>
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => void logout().then(() => router.replace("/login"))}

@@ -21,6 +21,7 @@ export default function RegisterPage() {
     setError(null);
     try {
       await register({ ...form, displayName: form.displayName.trim() || undefined });
+      setForm({ displayName: "", email: "", username: "", password: "" });
       router.replace("/");
     } catch (err) {
       setError((err as Error).message);

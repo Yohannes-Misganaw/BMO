@@ -10,6 +10,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly details?: unknown,
   ) {
     super(message);
   }
@@ -58,7 +59,7 @@ async function refreshTokens(): Promise<boolean> {
   return refreshInFlight;
 }
 
-export async function api<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
+async function send(path: string, init: RequestInit, retry = true): Promise<Response> {
   const tokens = loadTokens();
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
@@ -72,14 +73,29 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
   }
 
   if (res.status === 401 && retry && tokens && (await refreshTokens())) {
-    return api<T>(path, init, false);
+    return send(path, init, false);
   }
-  if (res.status === 204) return undefined as T;
-
-  const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const error = (body as { error?: { code?: string; message?: string } }).error;
-    throw new ApiError(res.status, error?.code ?? "error", error?.message ?? `Request failed (${res.status})`);
+    const body = await res.json().catch(() => ({}));
+    const error = (body as { error?: { code?: string; message?: string; details?: unknown } }).error;
+    throw new ApiError(res.status, error?.code ?? "error", describe(error, res.status), error?.details);
   }
-  return body as T;
+  return res;
+}
+
+function describe(error: { message?: string; details?: unknown } | undefined, status: number): string {
+  if (Array.isArray(error?.details)) {
+    const issue = error.details[0] as { message?: string } | undefined;
+    if (issue?.message) return issue.message;
+  }
+  return error?.message ?? `Request failed (${status})`;
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await send(path, init);
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+export async function apiBlob(path: string): Promise<Blob> {
+  return (await send(path, {})).blob();
 }

@@ -14,6 +14,10 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     res.status(400).json({ error: { code: "bad_request", message: "Malformed JSON body" } });
     return;
   }
+  if (error?.type === "entity.too.large") {
+    res.status(413).json({ error: { code: "payload_too_large", message: "The request is too large" } });
+    return;
+  }
   console.error(error);
   res.status(500).json({ error: { code: "internal_error", message: "Internal server error" } });
 };
