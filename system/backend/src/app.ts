@@ -16,6 +16,8 @@ import { RecommendationService } from "./modules/dashboard/recommendations.js";
 import { dashboardRoutes, recommendationRoutes } from "./modules/dashboard/routes.js";
 import { dataRoutes } from "./modules/data/routes.js";
 import { DataService } from "./modules/data/service.js";
+import { insightRoutes } from "./modules/insights/routes.js";
+import { WeeklyReviewService } from "./modules/insights/weekly.js";
 import type { Mailer } from "./modules/mail/mailer.js";
 import { deviceRoutes, notificationRoutes, reminderRoutes } from "./modules/notifications/routes.js";
 import { tagRoutes, taskRoutes } from "./modules/tasks/routes.js";
@@ -29,6 +31,7 @@ export function createQuota(db: Db, config: Config): AiQuota {
     parse: config.AI_DAILY_QUOTA,
     recommend: config.AI_DAILY_RECOMMENDATION_QUOTA,
     reminders: config.AI_DAILY_REMINDER_QUOTA,
+    weekly: 1,
   });
 }
 
@@ -44,6 +47,7 @@ export function createApp({ config, db, ai, mailer }: AppDeps): Express {
   const taskService = new TaskService(db, ai);
   const quota = createQuota(db, config);
   const recommendations = new RecommendationService(db, ai, quota, taskService);
+  const weekly = new WeeklyReviewService(db, ai, quota);
 
   app.get("/health", async (_req, res) => {
     await db.query("SELECT 1");
@@ -57,8 +61,9 @@ export function createApp({ config, db, ai, mailer }: AppDeps): Express {
   app.use("/api/tags", requireAuth, tagRoutes(taskService));
   app.use("/api/categories", requireAuth, categoryRoutes(db));
   app.use("/api/ai", requireAuth, aiRoutes(db, ai, taskService, quota));
-  app.use("/api/dashboard", requireAuth, dashboardRoutes(db, taskService, recommendations));
+  app.use("/api/dashboard", requireAuth, dashboardRoutes(db, taskService, recommendations, weekly));
   app.use("/api/recommendations", requireAuth, recommendationRoutes(recommendations));
+  app.use("/api/insights", requireAuth, insightRoutes(db, weekly));
   app.use("/api/preferences", requireAuth, preferenceRoutes(db));
   app.use("/api/notifications", requireAuth, notificationRoutes(db));
   app.use("/api/reminders", requireAuth, reminderRoutes(db));

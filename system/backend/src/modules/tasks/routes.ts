@@ -33,8 +33,9 @@ const updateSchema = createSchema
   .extend({
     priorityScore: score.nullable().optional(),
     isCompleted: z.boolean().optional(),
+    fromEvaluation: z.boolean().optional(),
   })
-  .refine((v) => Object.keys(v).length > 0, "At least one field is required");
+  .refine((v) => Object.keys(v).some((key) => key !== "fromEvaluation"), "At least one field is required");
 
 const booleanString = z.enum(["true", "false"]).transform((v) => v === "true");
 

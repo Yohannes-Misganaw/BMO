@@ -105,9 +105,18 @@ export type CreateTaskInput = {
   subtasks?: string[];
 };
 
+export type Proposal = {
+  categoryId: string;
+  categoryName: string;
+  importance: number;
+  priorityScore: number;
+  source: "openai" | "rules";
+};
+
 export type UpdateTaskInput = Partial<Omit<CreateTaskInput, "priorityScore" | "subtasks">> & {
   priorityScore?: number | null;
   isCompleted?: boolean;
+  fromEvaluation?: boolean;
 };
 
 const TASK_SELECT = `
@@ -341,8 +350,9 @@ export class TaskService {
     if (input.importance !== undefined) set("importance", input.importance);
     if (category.id !== current.category_id) {
       set("category_id", category.id);
-      set("category_overridden", true);
+      if (!input.fromEvaluation) set("category_overridden", true);
     }
+    if (input.fromEvaluation) set("category_overridden", false);
     const completing = input.isCompleted === true && !current.is_completed;
     if (input.isCompleted !== undefined && input.isCompleted !== current.is_completed) {
       set("is_completed", input.isCompleted);
@@ -369,7 +379,7 @@ export class TaskService {
       set("priority_score", input.priorityScore);
       set("priority_overridden", true);
     } else {
-      const resetOverride = input.priorityScore === null;
+      const resetOverride = input.priorityScore === null || (input.fromEvaluation ?? false);
       const inputsChanged =
         input.dueAt !== undefined ||
         input.importance !== undefined ||
@@ -390,7 +400,8 @@ export class TaskService {
     const reopening = input.isCompleted === false && current.is_completed;
     const ruleChanged = !sameRule(requestedRule, currentRule);
     const keepsPinnedPriority =
-      typeof input.priorityScore === "number" || (current.priority_overridden && input.priorityScore !== null);
+      typeof input.priorityScore === "number" ||
+      (current.priority_overridden && input.priorityScore !== null && !input.fromEvaluation);
     const upcoming =
       completing && finalRule
         ? await this.planNextOccurrence(userId, current, finalRule, timezone, {
@@ -462,6 +473,39 @@ export class TaskService {
       [userId, prefix ? prefix.replace(/[\\%_]/g, (m) => `\\${m}`) : null],
     );
     return result.rows.map((r) => ({ name: r.name, taskCount: Number(r.task_count) }));
+  }
+
+  async evaluate(
+    userId: string,
+    timezone: string,
+    task: { title: string; description: string | null; dueAt: Date | null; estimatedMinutes: number | null },
+  ): Promise<Proposal> {
+    const categories = await this.db.query<{ category_id: string; name: string }>(
+      "SELECT category_id, name FROM categories WHERE user_id = $1 ORDER BY is_default DESC, created_at",
+      [userId],
+    );
+    const evaluation = await this.ai.evaluate({
+      title: task.title,
+      description: task.description,
+      dueAt: task.dueAt?.toISOString() ?? null,
+      now: new Date().toISOString(),
+      timezone,
+      categories: categories.rows.map((c) => c.name),
+    });
+    const category = categories.rows.find((c) => c.name === evaluation.category)!;
+    const priorityScore = await this.computePriority(userId, {
+      importance: evaluation.importance,
+      dueAt: task.dueAt,
+      estimatedMinutes: task.estimatedMinutes,
+      category: { id: category.category_id, name: category.name },
+    });
+    return {
+      categoryId: category.category_id,
+      categoryName: category.name,
+      importance: evaluation.importance,
+      priorityScore,
+      source: evaluation.source,
+    };
   }
 
   async computePriority(

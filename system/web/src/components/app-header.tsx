@@ -18,6 +18,9 @@ export function AppHeader() {
         </Link>
         <div className="flex items-center gap-2 text-sm">
           <NotificationBell />
+          <Link href="/insights" className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
+            Insights
+          </Link>
           <Link href="/settings" className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
             Settings
           </Link>

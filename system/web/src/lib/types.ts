@@ -74,6 +74,7 @@ export type DashboardData = {
   upcoming: Task[];
   recommendation: DailyRecommendation | null;
   recommendationDue: boolean;
+  weeklyReview: WeeklyReview | null;
 };
 
 export type Channels = { inApp: boolean; push: boolean; browser: boolean };
@@ -81,6 +82,8 @@ export type Channels = { inApp: boolean; push: boolean; browser: boolean };
 export type Preferences = {
   dailyRecommendationTime: string;
   dailyFocusMinutes: number;
+  weeklyReviewDay: number;
+  weeklyReviewTime: string;
   windowStart: string;
   windowEnd: string;
   maxRemindersPerTask: number;
@@ -130,4 +133,34 @@ export type ImportPreview = {
   tasks: { title: string; dueAt: string | null; category: string; isCompleted: boolean; steps: number }[];
   newCategories: string[];
   skipped: SkippedRecord[];
+};
+
+export type ReviewedTask = { id: string; title: string; at: string };
+
+export type WeeklyReview = {
+  id: string;
+  generatedAt: string;
+  readAt: string | null;
+  periodStart: string;
+  periodEnd: string;
+  counts: { completed: number; deferred: number; overdue: number };
+  completed: ReviewedTask[];
+  deferred: ReviewedTask[];
+  overdue: ReviewedTask[];
+  summary: string | null;
+  suggestions: string[];
+  source: "openai" | "rules" | "fallback";
+  notice: string | null;
+};
+
+export type StatsPeriod = "week" | "month";
+
+export type Stats = {
+  period: StatsPeriod;
+  from: string;
+  to: string;
+  totals: { completed: number; previousCompleted: number; deferred: number; averageLeadHours: number | null };
+  days: { date: string; completed: number }[];
+  categories: { id: string; name: string; completed: number; total: number; rate: number }[];
+  enoughHistory: boolean;
 };

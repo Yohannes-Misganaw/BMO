@@ -137,3 +137,77 @@ class PlannedReminder(BaseModel):
 class ReminderResponse(BaseModel):
     reminders: list[PlannedReminder]
     source: Literal["openai", "rules"]
+
+
+class EvaluateRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
+    due_at: datetime | None = None
+    now: datetime
+    timezone: str = "UTC"
+    categories: list[str] = Field(min_length=1)
+
+    _timezone = field_validator("timezone")(check_timezone)
+    _datetimes = field_validator("now", "due_at")(check_aware)
+
+
+class EvaluateResponse(BaseModel):
+    category: str
+    importance: int = Field(ge=1, le=5)
+    source: Literal["openai", "rules"]
+
+
+class PriorityItem(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    importance: int = Field(ge=1, le=5)
+    due_at: datetime | None = None
+    estimated_minutes: int | None = Field(default=None, gt=0)
+    category_completion_rate: float | None = Field(default=None, ge=0, le=1)
+
+    _due = field_validator("due_at")(check_aware)
+
+
+class PriorityBatchRequest(BaseModel):
+    now: datetime
+    items: list[PriorityItem] = Field(max_length=1000)
+
+    _now = field_validator("now")(check_aware)
+
+
+class PriorityScore(BaseModel):
+    id: str
+    score: float
+
+
+class PriorityBatchResponse(BaseModel):
+    scores: list[PriorityScore]
+
+
+class ReviewTask(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    due_at: datetime
+    estimated_minutes: int | None = Field(default=None, gt=0)
+    importance: int = Field(ge=1, le=5)
+
+    _due = field_validator("due_at")(check_aware)
+
+
+class WeeklyReviewRequest(BaseModel):
+    now: datetime
+    timezone: str = "UTC"
+    completed_count: int = Field(ge=0)
+    deferred_count: int = Field(ge=0)
+    overdue_count: int = Field(ge=0)
+    completed: list[str] = Field(default_factory=list, max_length=20)
+    deferred: list[str] = Field(default_factory=list, max_length=20)
+    overdue: list[ReviewTask] = Field(default_factory=list, max_length=20)
+    upcoming: list[ReviewTask] = Field(default_factory=list, max_length=20)
+
+    _timezone = field_validator("timezone")(check_timezone)
+    _now = field_validator("now")(check_aware)
+
+
+class WeeklyReviewResponse(BaseModel):
+    summary: str
+    suggestions: list[str]
+    source: Literal["openai", "rules"]

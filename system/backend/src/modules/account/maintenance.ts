@@ -6,16 +6,3 @@ export async function purgeExpiredAccounts(db: Db): Promise<number> {
   await db.query("DELETE FROM sessions WHERE expires_at <= now()");
   return removed.rowCount ?? 0;
 }
-
-export function startMaintenance(db: Db, intervalMs: number): () => Promise<void> {
-  let current: Promise<unknown> = Promise.resolve();
-  const run = () => {
-    current = purgeExpiredAccounts(db).catch((error) => console.error("Account maintenance failed", error));
-  };
-  run();
-  const handle = setInterval(run, intervalMs);
-  return async () => {
-    clearInterval(handle);
-    await current;
-  };
-}

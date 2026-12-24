@@ -10,6 +10,8 @@ export type Channels = { inApp: boolean; push: boolean; browser: boolean };
 export type Preferences = {
   dailyRecommendationTime: string;
   dailyFocusMinutes: number;
+  weeklyReviewDay: number;
+  weeklyReviewTime: string;
   windowStart: string;
   windowEnd: string;
   maxRemindersPerTask: number;
@@ -30,6 +32,8 @@ type WireChannels = { in_app: boolean; push: boolean; browser: boolean };
 type PreferenceRow = {
   daily_recommendation_time: string;
   daily_focus_minutes: number;
+  weekly_review_day: number;
+  weekly_review_time: string;
   window_start: string;
   window_end: string;
   max_reminders_per_task: number;
@@ -65,6 +69,7 @@ export async function loadPreferences(q: Queryable, userId: string): Promise<Pre
   const select = () =>
     q.query<PreferenceRow>(
       `SELECT to_char(daily_recommendation_time, 'HH24:MI') AS daily_recommendation_time, daily_focus_minutes,
+              weekly_review_day, to_char(weekly_review_time, 'HH24:MI') AS weekly_review_time,
               to_char(window_start, 'HH24:MI') AS window_start, to_char(window_end, 'HH24:MI') AS window_end,
               max_reminders_per_task, max_daily_reminders, channels
        FROM notification_preferences WHERE user_id = $1`,
@@ -79,6 +84,8 @@ export async function loadPreferences(q: Queryable, userId: string): Promise<Pre
   return {
     dailyRecommendationTime: row.daily_recommendation_time,
     dailyFocusMinutes: row.daily_focus_minutes,
+    weeklyReviewDay: row.weekly_review_day,
+    weeklyReviewTime: row.weekly_review_time,
     windowStart: row.window_start,
     windowEnd: row.window_end,
     maxRemindersPerTask: row.max_reminders_per_task,
@@ -113,6 +120,8 @@ const updateSchema = z
   .object({
     dailyRecommendationTime: time.optional(),
     dailyFocusMinutes: z.number().int().min(15).max(1440).optional(),
+    weeklyReviewDay: z.number().int().min(0).max(6).optional(),
+    weeklyReviewTime: time.optional(),
     windowStart: time.optional(),
     windowEnd: endTime.optional(),
     maxRemindersPerTask: z.number().int().min(0).max(5).optional(),
@@ -162,7 +171,8 @@ export function preferenceRoutes(db: Db): Router {
       await tx.query(
         `UPDATE notification_preferences SET
            daily_recommendation_time = $2::time, daily_focus_minutes = $3, window_start = $4::time,
-           window_end = $5::time, max_reminders_per_task = $6, max_daily_reminders = $7, channels = $8
+           window_end = $5::time, max_reminders_per_task = $6, max_daily_reminders = $7, channels = $8,
+           weekly_review_day = $9, weekly_review_time = $10::time
          WHERE user_id = $1`,
         [
           userId,
@@ -173,6 +183,8 @@ export function preferenceRoutes(db: Db): Router {
           body.maxRemindersPerTask ?? current.maxRemindersPerTask,
           body.maxDailyReminders ?? current.maxDailyReminders,
           JSON.stringify(toWire(body.channels ?? current.channels)),
+          body.weeklyReviewDay ?? current.weeklyReviewDay,
+          body.weeklyReviewTime ?? current.weeklyReviewTime,
         ],
       );
       const timingChanged =

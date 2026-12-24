@@ -64,11 +64,14 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 | `GET/POST/PATCH/DELETE /categories` | Default + custom categories | FR-124 |
 | `GET /tags?prefix=` | Tag autocomplete | FR-125 |
 | `POST /ai/parse` | Natural-language → task suggestion, quota-limited | FR-107, FR-116–FR-118, NFR-218 |
+| `POST /ai/evaluate` | Suggest a category and priority for edited task details, without saving anything; shares the `/ai/parse` limit | FR-122 |
+| `GET /insights/stats?period=week\|month` | Completions per day, deferrals, completion rate by category, average lead time | FR-133 |
+| `GET /insights/weekly-review`, `POST /insights/weekly-review/:id/read` | Latest weekly review; mark it read | FR-121 |
 | `GET /data/export?format=json\|csv` | Download every task | FR-141 |
 | `POST /data/import/preview`, `POST /data/import` | Check a file, then create its tasks; body `{ "format", "content" }` | FR-142 |
 | `GET /dashboard` | Counts (pending, done today, overdue, upcoming), upcoming tasks, latest daily plan | FR-132 |
 | `GET/POST /recommendations/daily` | Latest daily plan and whether a new one is due / generate one now | FR-120 |
-| `GET/PATCH /preferences` | Daily plan time and focus budget; reminder window, limits and channels | FR-120, FR-130 |
+| `GET/PATCH /preferences` | Daily plan time and focus budget; weekly review day and time; reminder window, limits and channels | FR-120, FR-130 |
 | `POST /preferences/notifications/reset` | Reset reminder settings and category overrides to the defaults | FR-130 |
 | `PUT/DELETE /preferences/categories/:categoryId` | Per-category window, reminders per task and channels | FR-130 |
 | `GET /notifications`, `POST /notifications/read` | Delivered reminders with unread count; mark read | FR-129 |
@@ -110,11 +113,12 @@ row; only `title` is required and column order does not matter:
 | `estimated_minutes` | Whole number |
 | `importance` | 1 to 5, default 3 |
 | `category` | Category name, default Personal |
-| `tags` | Comma separated |
+| `tags` | Comma separated; write a comma inside a tag as `\,` |
 | `priority_score`, `priority_overridden` | 0 to 100; `true` when the score was set by hand |
 | `is_completed` | `true` or `false` |
 | `repeat_unit`, `repeat_interval` | `day`, `week` or `month`; 1 to 365. Needs `due_at` |
-| `steps` | One per line, `[x]` for done and `[ ]` for open |
+| `series`, `occurrence` | Whole numbers. Rows with the same `series` belong to one repeating task, `occurrence` counts from 0 |
+| `steps` | One per line: `[ ]` for open, `[x]` or `[x 2027-01-15T17:00:00Z]` for done; `\n` is a line break inside a step |
 
 Exported cells that a spreadsheet would run as a formula start with an apostrophe, which import removes again.
 
@@ -134,6 +138,19 @@ for each, using the OpenAI API or, without a key, rule-based wording.
 - "Upcoming" on the dashboard uses the same window as the Upcoming view: tomorrow through seven days out, in
   the user's time zone.
 - A stored plan shows each task's current state, and tasks deleted since are left out.
+
+### Weekly review, statistics and priority refresh
+
+- **Weekly review.** Once a week, at the user's chosen day and time (Sunday 18:00 by default), a background job
+  stores a review of the past seven days: finished, deferred and overdue tasks with a short summary and suggestions.
+  OpenAI writes the text when a key is set, otherwise rules do. If the AI service is down, the review holds only the
+  numbers. An account gets its first review at the first slot after it was created.
+- **Statistics.** Days follow the user's time zone. A category's rate is finished tasks out of those finished or due in
+  the period. A task counts as deferred when its due date moves later while it is open.
+- **Priority refresh.** Every five minutes the backend re-scores open tasks that were last scored over an hour ago, so
+  scores rise as deadlines approach. Scores set by hand are left alone, and re-scoring does not re-plan reminders.
+- `POST /ai/evaluate` returns a proposal. To accept it, send the values to `PATCH /tasks/:id` with
+  `"fromEvaluation": true`, which records them as AI values rather than manual overrides.
 
 ### Reminders and notifications (FR-119, FR-129–FR-131)
 
