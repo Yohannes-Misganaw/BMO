@@ -4,7 +4,7 @@ import { HttpError, unauthorized } from "../../lib/errors.js";
 import { reportError } from "../../lib/report-error.js";
 import type { AiClient } from "../ai/client.js";
 import type { AiTaskQueue } from "../ai/task-queue.js";
-import { type AuthService, type PublicUser, toPublicUser, USER_COLUMNS, type UserRow } from "../auth/service.js";
+import { type PublicUser, toPublicUser, USER_COLUMNS, type UserRow } from "../auth/service.js";
 import { rescoreStaleTasks } from "../tasks/rescore.js";
 import { ChangedMeanwhileError, type TaskDto, type TaskService, type UpdateTaskInput } from "../tasks/service.js";
 import type { SubtaskService } from "../tasks/subtasks.js";
@@ -63,7 +63,6 @@ export class SyncService {
     private readonly tasks: TaskService,
     private readonly subtasks: SubtaskService,
     private readonly queue: AiTaskQueue,
-    private readonly auth: AuthService,
   ) {
     this.locks = createLockPool(db);
   }
@@ -98,7 +97,7 @@ export class SyncService {
       tasks: [...tasks, ...extra.values()],
       deleted,
       categories: isQuiet ? latest.categories : await this.listCategories(userId),
-      user: isQuiet ? toPublicUser(latest) : await this.auth.getUser(userId),
+      user: toPublicUser(latest),
       reset,
       cursor: writeCursor(more ? { since: position.since, page: { next, ...more } } : { since: next, page: null }),
       hasMore: more !== null,

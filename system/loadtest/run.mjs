@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Agent, request } from "node:https";
+import { gunzipSync } from "node:zlib";
 
 const { BASE_URL = "https://localhost", JWT_SECRET, SECONDS = "30", POLL_SECONDS = "8" } = process.env;
 if (!JWT_SECRET) throw new Error("Set JWT_SECRET to the secret of the server under test");
@@ -11,6 +12,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const OPEN_CONNECTIONS = 256;
 const WARM_UP_SECONDS = 5;
 const failures = [];
+let compressed = 0;
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 function tokenFor(userId, sessionId) {
@@ -33,14 +35,19 @@ function send(client, path, body) {
       {
         agent,
         method: body ? "POST" : "GET",
-        headers: { authorization: `Bearer ${client.token}`, "content-type": "application/json" },
+        headers: { authorization: `Bearer ${client.token}`, "content-type": "application/json", "accept-encoding": "gzip" },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       },
       (response) => {
         const chunks = [];
         response.on("data", (chunk) => chunks.push(chunk));
         response.on("error", reject);
-        response.on("end", () => resolve({ status: response.statusCode, text: Buffer.concat(chunks).toString() }));
+        response.on("end", () => {
+          const raw = Buffer.concat(chunks);
+          const isCompressed = response.headers["content-encoding"] === "gzip";
+          compressed += isCompressed ? 1 : 0;
+          resolve({ status: response.statusCode, text: (isCompressed ? gunzipSync(raw) : raw).toString() });
+        });
       },
     );
     outgoing.on("error", reject);
@@ -98,6 +105,7 @@ async function measureLargeAccount(client) {
     more = answer.hasMore;
   }
   report(`first synchronization of ${ids.length} tasks`, [performance.now() - started], LIMITS.syncMs);
+  if (!compressed) failures.push("no answer was compressed");
   if (ids.length !== LARGE_ACCOUNT_TASKS) failures.push(`${ids.length} of ${LARGE_ACCOUNT_TASKS} tasks were synchronized`);
   started = performance.now();
   for (const batch of [ids.slice(0, 50), ids.slice(50, 100)]) {
