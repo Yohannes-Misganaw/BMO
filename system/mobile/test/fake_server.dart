@@ -74,6 +74,8 @@ class FakeServer {
   final received = <Json>[];
   final requests = <Json>[];
   final calls = <String>[];
+  final urls = <Uri>[];
+  Future<void>? Function(String path)? beforeRoute;
   final answers = <String, Json>{};
   final pages = <Page>[];
   final deleted = <String>{};
@@ -98,8 +100,10 @@ class FakeServer {
     if (failure == Failure.broken) return json(const {}, 500);
     final path = request.url.path;
     calls.add('${request.method} $path');
+    urls.add(request.url);
     final body = request.body.isEmpty ? <String, dynamic>{} : jsonDecode(request.body) as Json;
     if (path == '/api/sync') return _sync(body);
+    await beforeRoute?.call(path);
     final route = routes['${request.method} $path'];
     try {
       return json(route != null ? route(body) : _default(request.method, path));

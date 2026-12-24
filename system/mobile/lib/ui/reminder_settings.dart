@@ -4,166 +4,23 @@ import 'package:flutter/material.dart';
 
 import '../data/api.dart';
 import '../data/models.dart';
-import '../format.dart';
-import 'account_screen.dart';
 import 'app.dart';
 import 'kit.dart';
-import 'task_tile.dart';
 
 const _channelLabels = [
-  ('inApp', 'In-app', 'Badge and list under Reminders'),
-  ('push', 'Push', 'Notifications from this app on your phone or computer'),
+  ('inApp', 'In the app', 'Listed under the bell on Home'),
+  ('push', 'On this device', 'Notifications from this app on your phone or computer'),
   ('browser', 'Browser', 'While the TaPS website is open in a tab'),
 ];
 
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+class ReminderSettingsPage extends StatelessWidget {
+  const ReminderSettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final user = SessionScope.of(context).user;
-    return PageBody(
-      children: [
-        Semantics(header: true, child: Text('Settings', style: Theme.of(context).textTheme.headlineSmall)),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            leading: const Icon(Icons.person_outline),
-            title: const Text('Account'),
-            subtitle: Text(user == null ? '' : '${user.name} · ${user.email}'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AccountScreen())),
-          ),
-        ),
-        const NotificationSettings(),
-        const CategoriesPanel(),
-      ],
-    );
-  }
-}
-
-class CategoriesPanel extends StatefulWidget {
-  const CategoriesPanel({super.key});
-
-  @override
-  State<CategoriesPanel> createState() => _CategoriesPanelState();
-}
-
-class _CategoriesPanelState extends State<CategoriesPanel> {
-  final _name = TextEditingController();
-  bool _busy = false;
-  Status? _status;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  Future<bool> _run(Future<void> Function(ApiClient api) work, String done) async {
-    final store = StoreScope.of(context);
-    setState(() {
-      _busy = true;
-      _status = null;
-    });
-    try {
-      await store.sync();
-      await work(store.api);
-      await store.sync();
-      if (mounted) setState(() => _status = success(done));
-      return true;
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _status = failure(error));
-      return false;
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _add() async {
-    final name = _name.text.trim();
-    if (name.isEmpty || _busy) return;
-    if (await _run((api) => api.post('/api/categories', {'name': name}), 'Added $name.') && mounted) _name.clear();
-  }
-
-  Future<void> _rename(Category category) async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (_) => TextPrompt(title: 'Rename ${category.name}', initial: category.name, maxLength: 50),
-    );
-    if (name == null || name == category.name || !mounted) return;
-    await _run((api) => api.patch('/api/categories/${category.id}', {'name': name}), 'Renamed to $name.');
-  }
-
-  Future<void> _delete(Category category, int count) async {
-    final agreed = await confirm(
-      context,
-      title: 'Delete ${category.name}?',
-      text: count == 0 ? 'It has no tasks.' : 'Its ${plural(count, 'task')} will move to Personal.',
-      action: 'Delete',
-    );
-    if (!agreed || !mounted) return;
-    await _run((api) => api.delete('/api/categories/${category.id}'), 'Deleted ${category.name}.');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final store = StoreScope.of(context);
-    final locked = _busy || !store.online;
-    final uses = <String, int>{};
-    for (final task in store.tasks.values) {
-      uses.update(task.categoryId, (n) => n + 1, ifAbsent: () => 1);
-    }
-    return Panel(
-      title: 'Categories',
-      description: 'TaPS sorts new tasks into these. Academic, Personal and Work are always there.',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!store.online) const Text('Categories can be changed once you are back online.'),
-          for (final c in store.categories)
-            Row(
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text('${c.name} (${uses[c.id] ?? 0})', overflow: TextOverflow.ellipsis),
-                  ),
-                ),
-                if (!c.isDefault) ...[
-                  IconButton(
-                    tooltip: 'Rename ${c.name}',
-                    onPressed: locked ? null : () => _rename(c),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                  IconButton(
-                    tooltip: 'Delete ${c.name}',
-                    onPressed: locked ? null : () => _delete(c, uses[c.id] ?? 0),
-                    icon: const Icon(Icons.delete_outline),
-                  ),
-                ],
-              ],
-            ),
-          TextField(
-            controller: _name,
-            maxLength: 50,
-            enabled: !locked,
-            onSubmitted: (_) => _add(),
-            decoration: InputDecoration(
-              labelText: 'New category',
-              counterText: '',
-              suffixIcon: IconButton(
-                tooltip: 'Add category',
-                onPressed: locked ? null : _add,
-                icon: const Icon(Icons.add),
-              ),
-            ),
-          ),
-          StatusLine(_status),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const SubPage(
+    title: 'Reminder rules',
+    child: PageBody(children: [NotificationSettings()]),
+  );
 }
 
 class ReminderRules {
@@ -197,6 +54,7 @@ class ReminderRules {
   );
 }
 
+const blockedNotifications = 'Notifications for TaPS are blocked. Allow them in your device settings.';
 const Status _badWindow = (text: 'The delivery window must start before it ends.', isError: true);
 
 class NotificationSettings extends StatefulWidget {
@@ -270,7 +128,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
 
   Future<void> _askPermission() async {
     final allowed = await RemindersScope.of(context).allowNotifications();
-    if (!allowed && mounted) say(context, 'Notifications for TaPS are blocked. Allow them in your device settings.');
+    if (!allowed && mounted) say(context, blockedNotifications);
   }
 
   Future<void> _reset() async {
@@ -387,7 +245,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
                   contentPadding: EdgeInsets.zero,
                   title: Text(c.name),
                   subtitle: Text(_summary(_overrides[c.id])),
-                  trailing: const Icon(Icons.tune),
+                  trailing: const Icon(Icons.tune_rounded),
                   onTap: () => _customize(c),
                 ),
             ],

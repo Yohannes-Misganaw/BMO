@@ -156,7 +156,10 @@ class SystemNotifier implements Notifier {
 
 class ReminderCenter extends ChangeNotifier {
   ReminderCenter({required this.store, required this.notifier, required this.timezone}) {
-    store.addListener(_tasksChanged);
+    _wasOnline = store.online;
+    store
+      ..addListener(_tasksChanged)
+      ..addListener(_connectionChanged);
   }
 
   static const _pollEvery = Duration(minutes: 1);
@@ -176,9 +179,11 @@ class ReminderCenter extends ChangeNotifier {
   String _scheduled = '';
   bool _asked = false;
   bool _isShown = false;
+  late bool _wasOnline;
   Timer? _poll;
   Timer? _debounce;
   bool _closed = false;
+  int _loads = 0;
 
   void start() {
     if (_closed) return;
@@ -196,7 +201,9 @@ class ReminderCenter extends ChangeNotifier {
     _closed = true;
     pause();
     _debounce?.cancel();
-    store.removeListener(_tasksChanged);
+    store
+      ..removeListener(_tasksChanged)
+      ..removeListener(_connectionChanged);
     super.dispose();
   }
 
@@ -204,6 +211,12 @@ class ReminderCenter extends ChangeNotifier {
     if (identical(_scheduledFrom, store.tasks) || _closed) return;
     _debounce?.cancel();
     _debounce = Timer(const Duration(seconds: 2), () => unawaited(_schedule()));
+  }
+
+  void _connectionChanged() {
+    final isBack = store.online && !_wasOnline;
+    _wasOnline = store.online;
+    if (isBack && !_closed) unawaited(refresh());
   }
 
   Future<bool> allowNotifications() async {
@@ -223,9 +236,10 @@ class ReminderCenter extends ChangeNotifier {
   }
 
   Future<void> _load() async {
+    final load = _loads += 1;
     try {
       final body = await store.api.get('/api/notifications');
-      if (_closed) return;
+      if (_closed || load != _loads) return;
       final latest = [for (final n in objects(body['notifications'])) AppNotification(n)];
       final older = body['hasMore'] == true ? _olderThan(latest) : const <AppNotification>[];
       notifications = [...latest, ...older];
@@ -234,6 +248,7 @@ class ReminderCenter extends ChangeNotifier {
       error = null;
       await _announceNew();
     } on ApiException catch (e) {
+      if (load != _loads) return;
       error = e.message;
     }
     if (!_closed) notifyListeners();
@@ -265,7 +280,7 @@ class ReminderCenter extends ChangeNotifier {
 
   void show({required bool isShown}) {
     _isShown = isShown;
-    if (isShown) unawaited(markRead());
+    if (isShown) unawaited(refresh());
   }
 
   Future<void> _fetchPlan() async {
@@ -351,8 +366,52 @@ class ReminderCenter extends ChangeNotifier {
   Future<bool> snooze(AppNotification item, Json until) =>
       _act(item, () => store.api.post('/api/notifications/${item.id}/snooze', until));
 
-  Future<bool> dismiss(AppNotification item) =>
-      _act(item, () => store.api.post('/api/notifications/${item.id}/dismiss'));
+  Future<bool> dismiss(AppNotification item) => _act(item, () => _dismissOnServer(item));
+
+  Future<void> dismissAll() async {
+    final newest = notifications.where((n) => n.channels.inApp).firstOrNull?.deliveredAt;
+    if (newest == null) return;
+    try {
+      while (!_closed) {
+        final shown = [
+          for (final n in notifications)
+            if (n.channels.inApp && !n.deliveredAt.isAfter(newest)) n,
+        ];
+        if (shown.isEmpty) {
+          if (!hasMore) break;
+          final before = notifications.length;
+          await (notifications.isEmpty ? _load() : loadOlder());
+          if (notifications.length == before) break;
+        }
+        for (final item in shown) {
+          await _dismissOnServer(item);
+          if (_closed) return;
+          _remove(item);
+        }
+      }
+    } on ApiException catch (e) {
+      error = e.message;
+      if (!_closed) notifyListeners();
+      return;
+    }
+    if (!_closed) await refresh();
+  }
+
+  Future<void> _dismissOnServer(AppNotification item) async {
+    try {
+      await store.api.post('/api/notifications/${item.id}/dismiss');
+    } on ApiException catch (e) {
+      if (e.status != 404) rethrow;
+    }
+  }
+
+  void _remove(AppNotification item) {
+    notifications = [
+      for (final n in notifications)
+        if (n.id != item.id) n,
+    ];
+    notifyListeners();
+  }
 
   Future<bool> _act(AppNotification item, Future<void> Function() request) async {
     try {
@@ -365,11 +424,7 @@ class ReminderCenter extends ChangeNotifier {
       }
     }
     if (_closed) return true;
-    notifications = [
-      for (final n in notifications)
-        if (n.id != item.id) n,
-    ];
-    notifyListeners();
+    _remove(item);
     await refresh();
     return true;
   }
