@@ -6,7 +6,7 @@ export const notFoundHandler: RequestHandler = (_req, res) => {
   res.status(404).json({ error: { code: "not_found", message: "Route not found" } });
 };
 
-const MOUNT = /^\/(?:api\/)?[a-z-]+/;
+const MOUNT = /^\/api\/[a-z-]+/;
 
 function routeOf(req: Request): string {
   const route = req.route as { path?: unknown } | undefined;

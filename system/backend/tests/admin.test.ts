@@ -278,6 +278,15 @@ describe("error log", () => {
     await vi.waitFor(async () => expect(await errors()).toMatchObject([{ source: "Burst", occurrences: 8 }]));
   });
 
+  it("names the health check once", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(ctx.db, "query").mockRejectedValueOnce(new Error("Database down") as never);
+    await request(ctx.app).get("/health").expect(500);
+    await vi.waitFor(async () => expect((await errors())[0]!.source).toBe("GET /health"));
+    quiet.mockRestore();
+    vi.restoreAllMocks();
+  });
+
   it("records failed requests without identifiers", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await ctx.db.query("ALTER TABLE admin_actions RENAME TO moved");
