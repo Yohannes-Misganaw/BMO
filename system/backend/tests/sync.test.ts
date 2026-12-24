@@ -229,6 +229,28 @@ describe("merging edits from two devices", () => {
     expect(gone.deleted).toEqual([taskId]);
   });
 
+  it("keeps a step, or its task, when the step was edited elsewhere after the deletion", async () => {
+    const { a, b, taskId } = await shared();
+    const stepId = randomUUID();
+    await a.send([{ type: "step.add", taskId, stepId, at: minutesAgo(50), title: "Outline" }]);
+    await b.send([{ type: "step.update", taskId, stepId, at: minutesAgo(10), fields: { isCompleted: true } }]);
+    const kept = await a.send([
+      { type: "step.delete", taskId, stepId, at: minutesAgo(20) },
+      { type: "task.delete", taskId, at: minutesAgo(20) },
+    ]);
+    expect(kept.results).toMatchObject([
+      { status: "kept", title: "Outline" },
+      { status: "kept", title: "Report" },
+    ]);
+    expect(only(kept).subtasks).toMatchObject([{ title: "Outline", isCompleted: true }]);
+    const gone = await a.send([
+      { type: "step.delete", taskId, stepId, at: minutesAgo(5) },
+      { type: "task.delete", taskId, at: minutesAgo(5) },
+    ]);
+    expect(gone.results).toMatchObject([{ status: "applied" }, { status: "applied" }]);
+    expect(gone.deleted).toEqual([taskId]);
+  });
+
   it("tells a device when it edited a task that was deleted elsewhere", async () => {
     const { a, b, taskId } = await shared();
     await a.send([{ type: "task.delete", taskId }]);
@@ -467,6 +489,18 @@ describe("AI requests made offline", () => {
     await a.send([{ type: "task.evaluate", taskId, scope: "category" }]);
     await queue.run(10);
     expect(only(await a.send())).toMatchObject({ categoryName: "Academic", importance: 2, categoryOverridden: false });
+  });
+
+  it("does not let a late answer replace a newer one", async () => {
+    const { a, taskId } = await shared({ importance: 2 });
+    await a.send([{ type: "task.evaluate", taskId, at: minutesAgo(1) }]);
+    await queue.run(10);
+    await a.send([{ type: "task.update", taskId, at: minutesAgo(30), fields: { description: "Older" } }]);
+    await ctx.db.query("UPDATE tasks SET category_id = (SELECT category_id FROM categories WHERE user_id = tasks.user_id AND name = 'Work')");
+    await ctx.db.query("UPDATE tasks SET field_times = jsonb_set(field_times, '{categoryId}', field_times->'importance')");
+    await a.send([{ type: "task.evaluate", taskId, at: minutesAgo(20), scope: "category" }]);
+    expect(await queue.run(10)).toBe(1);
+    expect(only(await a.send())).toMatchObject({ categoryName: "Work", aiPending: false });
   });
 
   it("re-evaluates an edited task", async () => {

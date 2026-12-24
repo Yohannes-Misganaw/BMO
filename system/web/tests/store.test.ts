@@ -205,6 +205,34 @@ describe("staying in step", () => {
     expect(server.received.map((c) => c.seen)).toEqual([{ title: "now" }, { title: "before" }]);
   });
 
+  it("does not send one account's changes with another account's session", async () => {
+    const signedInAs = (sub: string) =>
+      window.localStorage.setItem(
+        "taps.tokens",
+        JSON.stringify({ accessToken: `h.${btoa(JSON.stringify({ sub }))}.s`, refreshToken: "r" }),
+      );
+    signedInAs(USER.id);
+    const store = await openStore();
+    await settled(store);
+    signedInAs("user-2");
+    await store.edit(rename("Private"));
+    await store.sync();
+    expect(server.received).toEqual([]);
+    expect(store.getSnapshot().pending).toBe(1);
+    signedInAs(USER.id);
+    await store.sync();
+    await settled(store);
+    expect(server.tasks.get("t")!.title).toBe("Private");
+  });
+
+  it("warns when tasks can no longer be stored on the device", async () => {
+    const store = await openStore();
+    await settled(store);
+    vi.spyOn(LocalDatabase.prototype, "save").mockRejectedValue(new Error("Quota exceeded"));
+    await store.sync();
+    expect(store.getSnapshot()).toMatchObject({ durable: false, trouble: null });
+  });
+
   it("explains overwritten values until they are dismissed", async () => {
     server.answers.set("task.update", {
       title: "Theirs",

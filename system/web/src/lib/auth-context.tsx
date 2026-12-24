@@ -118,6 +118,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [setUser]);
 
+  useEffect(() => {
+    const changedElsewhere = (event: StorageEvent) => {
+      if (event.key === USER_KEY) setCurrentUser(rememberedUser());
+    };
+    window.addEventListener("storage", changedElsewhere);
+    return () => window.removeEventListener("storage", changedElsewhere);
+  }, []);
+
   const accept = useCallback(
     (res: AuthResponse) => {
       saveTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });

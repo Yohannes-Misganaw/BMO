@@ -32,6 +32,10 @@ export function judge(stored: FieldTimes[string] | undefined, field: string, edi
   return edit.at > new Date(stored.at) ? "wins-over-unseen" : "loses";
 }
 
+export function editedLater(times: FieldTimes, edit: Edit): boolean {
+  return Object.entries(times).some(([field, time]) => judge(time, field, edit) === "loses");
+}
+
 export function stampAfter(stored: FieldTimes[string] | undefined, edit: Edit): FieldTimes[string] {
   const at = Math.max(edit.at.getTime(), stored ? new Date(stored.at).getTime() + 1 : 0);
   return { at: new Date(at).toISOString(), by: edit.clientId };

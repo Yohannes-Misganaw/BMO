@@ -134,7 +134,7 @@ export function TaskItem({
         </button>
       </div>
 
-      {recheck && (
+      {recheck && !task.isCompleted && (
         <Recheck
           task={task}
           reason={recheck}

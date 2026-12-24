@@ -21,7 +21,9 @@ function wallClock(at: number, timezone: string): number {
 
 function instantOf(localMidnight: number, timezone: string): number {
   const offsetNear = (at: number) => wallClock(at, timezone) - Math.floor(at / 1000) * 1000;
-  return localMidnight - offsetNear(localMidnight - offsetNear(localMidnight));
+  const first = localMidnight - offsetNear(localMidnight);
+  const second = localMidnight - offsetNear(first);
+  return wallClock(second, timezone) < localMidnight ? Math.max(first, second) : second;
 }
 
 export function startOfDay(now: number, timezone: string, daysAhead: number): number {

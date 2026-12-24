@@ -41,8 +41,10 @@ function Stat({
 }
 
 function useDailyPlan() {
-  const { online } = useLocalData();
+  const { online, pending } = useLocalData();
+  const sent = pending === 0;
   const [data, setData] = useState<DashboardData | null>(null);
+  const [due, setDue] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const tried = useRef(false);
@@ -74,10 +76,7 @@ function useDailyPlan() {
         if (!active) return;
         setData(fresh);
         setError(null);
-        if (fresh.recommendationDue && !savedAt && !tried.current) {
-          tried.current = true;
-          await regenerate();
-        }
+        setDue(fresh.recommendationDue && !savedAt);
       } catch (err) {
         if (active) setError((err as Error).message);
       }
@@ -86,7 +85,16 @@ function useDailyPlan() {
     return () => {
       active = false;
     };
-  }, [online, regenerate]);
+  }, [online]);
+
+  useEffect(() => {
+    if (!due || !sent || tried.current) return;
+    const handle = setTimeout(() => {
+      tried.current = true;
+      void regenerate();
+    }, 0);
+    return () => clearTimeout(handle);
+  }, [due, sent, regenerate]);
 
   return { data, generating, error, regenerate };
 }
@@ -115,7 +123,7 @@ export function DashboardOverview({
     const current = tasks.get(task.id);
     return current ? [{ task: current, rationale }] : [];
   });
-  const outdated = rec !== null && rec.items.length === 0 && anyDueSoon;
+  const outdated = rec !== null && items.length === 0 && anyDueSoon;
   const notice = outdated
     ? `Your tasks changed after this plan was made. ${online ? "Refresh to plan them." : "Refresh once you are online."}`
     : rec?.notice;

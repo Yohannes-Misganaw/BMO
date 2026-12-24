@@ -1,4 +1,4 @@
-import { api, ApiError } from "../api";
+import { accountOf, api, ApiError, loadTokens } from "../api";
 import { newId } from "../ids";
 import type { Category, Task, User } from "../types";
 import { type Change, type Edit, project } from "./changes";
@@ -217,6 +217,8 @@ export class LocalStore {
     let position = this.cursor;
     let more = true;
     while ((more || this.outbox.length) && !this.closed) {
+      const account = accountOf(loadTokens());
+      if (account && account !== this.userId) return;
       const batch = nextBatch(this.outbox);
       const response = await api<SyncResponse>("/api/sync", {
         method: "POST",
@@ -261,7 +263,7 @@ export class LocalStore {
       notices: [...this.snapshot.notices, ...fresh],
       lastSyncedAt: at,
     });
-    await this.db?.save({
+    const saving = this.db?.save({
       tasks: response.tasks,
       removed,
       sent: [...sent.keys()],
@@ -270,6 +272,12 @@ export class LocalStore {
       cursor: response.hasMore ? undefined : response.cursor,
       lastSyncedAt: at,
     });
+    try {
+      await saving;
+    } catch (error) {
+      console.error("Could not store tasks on this device", error);
+      this.publish({ durable: false });
+    }
     if (sent.size || response.tasks.length || removed.length) this.channel?.postMessage("synced");
   }
 

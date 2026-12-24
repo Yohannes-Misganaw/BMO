@@ -26,6 +26,15 @@ export function loadTokens(): Tokens | null {
   }
 }
 
+export function accountOf(tokens: Tokens | null): string | null {
+  try {
+    const payload = tokens?.accessToken.split(".")[1]?.replaceAll("-", "+").replaceAll("_", "/");
+    return payload ? ((JSON.parse(atob(payload)) as { sub?: string }).sub ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function saveTokens(tokens: Tokens | null): void {
   if (tokens) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens));
   else window.localStorage.removeItem(STORAGE_KEY);
@@ -95,7 +104,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
     const refresh = await refreshTokens(tokens);
     if (refresh === "unreachable") throw unreachable();
     if (refresh === "failed") throw new ApiError(503, "refresh_failed", "The server has a problem right now. Try again soon.");
-    if (refresh === "renewed") res = await request(path, init, loadTokens()?.accessToken);
+    if (refresh === "renewed" && accountOf(loadTokens()) === accountOf(tokens)) res = await request(path, init, loadTokens()?.accessToken);
   }
   if (!res.ok) throw await toApiError(res);
   return res;

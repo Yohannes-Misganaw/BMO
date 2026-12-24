@@ -10,7 +10,7 @@ import { rescoreStaleTasks } from "../tasks/rescore.js";
 import { ChangedMeanwhileError, type TaskDto, type TaskService, type UpdateTaskInput } from "../tasks/service.js";
 import type { SubtaskService } from "../tasks/subtasks.js";
 import { readCursor, writeCursor } from "./cursor.js";
-import { type Edit, judge, mergeFields, type Overwritten } from "./fields.js";
+import { type Edit, editedLater, mergeFields, type Overwritten } from "./fields.js";
 import { type Change, changeSchema, type SyncRequest } from "./schemas.js";
 
 const PAGE_SIZE = 1000;
@@ -57,7 +57,7 @@ export class SyncService {
     const results = request.changes.length
       ? await this.inTurn(userId, () => this.applyAll(userId, timezone, request))
       : [];
-    if (results.length) await this.score(userId);
+    if (results.some((r) => r.status === "applied")) await this.score(userId);
 
     const cursor = readCursor(request.cursor);
     const latest = await this.latestCompleteXid(cursor.page?.next ?? cursor.since);
@@ -181,7 +181,7 @@ export class SyncService {
         await this.queue.add(change.taskId, change.scope === "category" ? "categorize" : "evaluate", null, edit.at);
         return APPLIED;
       case "step.add":
-        await this.subtasks.addExisting(userId, change.taskId, change.stepId, change.title);
+        await this.subtasks.addExisting(userId, change.taskId, change.stepId, change.title, edit);
         return APPLIED;
       case "step.update": {
         const outcome = await this.subtasks.merge(userId, change.taskId, change.stepId, change.fields, edit);
@@ -189,9 +189,10 @@ export class SyncService {
           ? { status: "gone", title, message: "The step was deleted on another device" }
           : { status: "applied", title, overwritten: outcome };
       }
-      case "step.delete":
-        await this.subtasks.removeIfPresent(userId, change.taskId, change.stepId);
-        return APPLIED;
+      case "step.delete": {
+        const kept = await this.subtasks.removeUnlessEdited(userId, change.taskId, change.stepId, edit);
+        return kept ? { status: "kept", title: kept.keptTitle } : APPLIED;
+      }
       case "steps.order":
         return {
           status: "applied",
@@ -279,8 +280,7 @@ export class SyncService {
     for (let attempt = 0; attempt < MERGE_ATTEMPTS; attempt += 1) {
       const found = await this.tasks.getWithTimes(userId, change.taskId);
       if (!found) return APPLIED;
-      const editedLater = Object.entries(found.times).some(([field, time]) => judge(time, field, edit) === "loses");
-      if (editedLater) return { status: "kept", title: found.task.title };
+      if (editedLater(found.times, edit) || (await this.subtasks.anyEditedLater(change.taskId, edit))) return { status: "kept", title: found.task.title };
       if (await this.tasks.removeUnchanged(userId, change.taskId, found.times)) return APPLIED;
     }
     throw new Error(`Task ${change.taskId} kept changing while a synchronized deletion was applied`);

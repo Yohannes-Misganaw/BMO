@@ -61,6 +61,7 @@ export function CategoriesPanel() {
                   autoFocus
                   required
                   maxLength={50}
+                  disabled={busy}
                   value={renaming.name}
                   onChange={(e) => setRenaming({ id: c.id, name: e.target.value })}
                 />
@@ -93,6 +94,7 @@ export function CategoriesPanel() {
                     <button
                       type="button"
                       aria-label={`Rename ${c.name}`}
+                      disabled={busy}
                       className={secondaryButton}
                       onClick={() => setRenaming({ id: c.id, name: c.name })}
                     >
@@ -101,6 +103,7 @@ export function CategoriesPanel() {
                     <button
                       type="button"
                       aria-label={`Delete ${c.name}`}
+                      disabled={busy}
                       className={secondaryButton}
                       onClick={() => setRemoving(c)}
                     >
@@ -114,7 +117,7 @@ export function CategoriesPanel() {
         ))}
       </ul>
       <form onSubmit={add} className="mt-4 flex flex-wrap items-end gap-2">
-        <LabeledInput label="New category" required maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />
+        <LabeledInput label="New category" disabled={busy} required maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />
         <button type="submit" disabled={busy || !online || !name.trim()} className={primaryButton}>
           Add
         </button>

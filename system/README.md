@@ -251,7 +251,7 @@ Every change has `id` (a new UUID, kept when resending), `at` (when the user mad
 - Each field is merged separately, so two devices can edit different fields of one task. When both edited the
   same field without seeing the other's value, the later edit wins, using the device clock corrected by `sentAt`.
 - `results[].overwritten` lists each replaced value (`kept`, `lost`, `winner`) so the client can tell the user.
-- `results[].status`: `applied`; `kept`, a deletion was ignored because the task was edited later elsewhere;
+- `results[].status`: `applied`; `kept`, a deletion was ignored because the task or step was edited later elsewhere;
   `gone`, the task or step was deleted elsewhere; `rejected`, invalid, with a `message`.
 - AI work requested offline is queued on the server (`aiPending` on the task), counts toward the user's daily
   limits and never replaces a field the user has edited since.

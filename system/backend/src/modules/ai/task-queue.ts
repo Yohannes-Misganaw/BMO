@@ -40,29 +40,34 @@ export class AiTaskQueue {
     await this.announce(taskId);
   }
 
-  async run(batchSize: number, signal?: AbortSignal): Promise<number> {
+  async run(limit: number, signal?: AbortSignal): Promise<number> {
+    let finished = 0;
+    for (let n = 0; n < limit && !signal?.aborted; n += 1) {
+      const item = await this.claim();
+      if (!item) break;
+      if (await this.process(item)) finished += 1;
+    }
+    return finished;
+  }
+
+  private async claim(): Promise<QueuedTask | undefined> {
     const claimed = await this.db.query<QueuedTask>(
-      `UPDATE ai_task_queue q SET next_attempt_at = now() + $2::interval, attempts = q.attempts + 1
+      `UPDATE ai_task_queue q SET next_attempt_at = now() + $1::interval, attempts = q.attempts + 1
        FROM (
          SELECT d.task_id, d.kind, u.user_id, u.timezone
          FROM ai_task_queue d
          JOIN tasks t ON t.task_id = d.task_id
          JOIN users u ON u.user_id = t.user_id
          WHERE d.next_attempt_at <= now() AND u.account_status = 'active' AND u.deletion_scheduled_at IS NULL
-         ORDER BY d.next_attempt_at LIMIT $1
+         ORDER BY d.next_attempt_at LIMIT 1
          FOR UPDATE OF d SKIP LOCKED
        ) due
        WHERE q.task_id = due.task_id AND q.kind = due.kind
        RETURNING q.task_id, q.kind, q.source_text, q.queued_at, q.queued_at::text AS version, q.attempts,
                  due.user_id, due.timezone`,
-      [batchSize, LEASE],
+      [LEASE],
     );
-    let finished = 0;
-    for (const item of claimed.rows) {
-      if (signal?.aborted) break;
-      if (await this.process(item)) finished += 1;
-    }
-    return finished;
+    return claimed.rows[0];
   }
 
   private async process(item: QueuedTask): Promise<boolean> {
@@ -124,7 +129,7 @@ export class AiTaskQueue {
       if (!found) return;
       const untouched = (field: string) => {
         const stored = found.times[field];
-        return !stored || stored.by === AI_WRITER || new Date(stored.at) <= item.queued_at;
+        return !stored || new Date(stored.at) <= item.queued_at;
       };
       const accepted = Object.fromEntries(
         Object.entries(fields).filter(([field]) => untouched(field)),

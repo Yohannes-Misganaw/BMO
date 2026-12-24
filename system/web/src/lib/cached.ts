@@ -1,4 +1,4 @@
-import { api, ApiError } from "./api";
+import { accountOf, api, ApiError, loadTokens } from "./api";
 
 const PREFIX = "taps.cache.";
 
@@ -19,17 +19,18 @@ export function clearCache(): void {
 
 export async function cachedApi<T>(path: string): Promise<Cached<T>> {
   const startedIn = generation;
+  const key = `${PREFIX}${accountOf(loadTokens())}:${path}`;
   try {
     const data = await api<T>(path);
     try {
-      if (startedIn === generation) window.localStorage.setItem(PREFIX + path, JSON.stringify({ data, savedAt: new Date().toISOString() }));
+      if (startedIn === generation) window.localStorage.setItem(key, JSON.stringify({ data, savedAt: new Date().toISOString() }));
     } catch {
       return { data, savedAt: null };
     }
     return { data, savedAt: null };
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 0) throw error;
-    const saved = window.localStorage.getItem(PREFIX + path);
+    const saved = window.localStorage.getItem(key);
     if (!saved) throw error;
     return JSON.parse(saved) as Cached<T>;
   }

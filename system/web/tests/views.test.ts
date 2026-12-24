@@ -16,6 +16,7 @@ describe("days in the user's time zone", () => {
       ["2026-03-07T15:00:00Z", "America/New_York", 2, "2026-03-09T04:00:00.000Z"],
       ["2026-10-31T15:00:00Z", "America/New_York", 2, "2026-11-02T05:00:00.000Z"],
       ["2026-10-03T15:00:00Z", "Australia/Sydney", 0, "2026-10-03T14:00:00.000Z"],
+      ["2026-09-05T15:00:00Z", "America/Santiago", 1, "2026-09-06T04:00:00.000Z"],
       ["2026-06-10T00:00:00Z", "Pacific/Kiritimati", 0, "2026-06-09T10:00:00.000Z"],
     ];
     for (const [now, zone, ahead, expected] of cases) {

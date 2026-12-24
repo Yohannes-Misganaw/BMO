@@ -5,6 +5,7 @@ import { failure, inputClass, LabeledInput, Panel, primaryButton, type Status, S
 import { api } from "@/lib/api";
 import { cachedApi } from "@/lib/cached";
 import { formatDate } from "@/lib/format";
+import { useLocalData } from "@/lib/local/context";
 import type { Preferences, ReviewedTask, WeeklyReview } from "@/lib/types";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -28,6 +29,7 @@ function TaskList({ title, total, tasks }: { title: string; total: number; tasks
 }
 
 function Schedule({ prefs, onSaved }: { prefs: Preferences; onSaved: (prefs: Preferences) => void }) {
+  const { online } = useLocalData();
   const [day, setDay] = useState(prefs.weeklyReviewDay);
   const [time, setTime] = useState(prefs.weeklyReviewTime);
   const [status, setStatus] = useState<Status>(null);
@@ -41,6 +43,7 @@ function Schedule({ prefs, onSaved }: { prefs: Preferences; onSaved: (prefs: Pre
         body: JSON.stringify({ weeklyReviewDay: day, weeklyReviewTime: time }),
       });
       onSaved(res.preferences);
+      void cachedApi("/api/preferences").catch(() => undefined);
       setStatus(success("Saved."));
     } catch (error) {
       setStatus(failure(error));
@@ -64,7 +67,7 @@ function Schedule({ prefs, onSaved }: { prefs: Preferences; onSaved: (prefs: Pre
           </select>
         </label>
         <LabeledInput label="Time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
-        <button type="submit" className={primaryButton}>
+        <button type="submit" disabled={!online} className={primaryButton}>
           Save
         </button>
         <StatusLine status={status} />

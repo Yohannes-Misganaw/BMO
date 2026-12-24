@@ -1,6 +1,6 @@
 import { type Db, type DbClient, withTransaction } from "../../db/pool.js";
 import { badRequest, notFound } from "../../lib/errors.js";
-import { type Edit, judge, type Overwritten, stampAfter } from "../sync/fields.js";
+import { type Edit, editedLater, judge, type Overwritten, stampAfter } from "../sync/fields.js";
 import type { FieldTimes } from "./service.js";
 
 export const MAX_SUBTASKS = 100;
@@ -12,10 +12,10 @@ export class SubtaskService {
     await withTransaction(this.db, async (tx) => {
       await this.lockTask(tx, userId, taskId);
       const inserted = await tx.query(
-        `INSERT INTO subtasks (task_id, title, sort_order)
-         SELECT $1, $2, COALESCE(max(sort_order) + 1, 0) FROM subtasks WHERE task_id = $1
+        `INSERT INTO subtasks (task_id, title, sort_order, field_times)
+         SELECT $1, $2, COALESCE(max(sort_order) + 1, 0), $4::jsonb FROM subtasks WHERE task_id = $1
          HAVING count(*) < $3`,
-        [taskId, title, MAX_SUBTASKS],
+        [taskId, title, MAX_SUBTASKS, JSON.stringify({ title: { at: new Date().toISOString(), by: null } })],
       );
       if (!inserted.rowCount) throw badRequest(`A task can have at most ${MAX_SUBTASKS} steps`);
       await this.touch(tx, taskId);
@@ -86,15 +86,15 @@ export class SubtaskService {
     });
   }
 
-  async addExisting(userId: string, taskId: string, subtaskId: string, title: string): Promise<void> {
+  async addExisting(userId: string, taskId: string, subtaskId: string, title: string, edit: Edit): Promise<void> {
     await withTransaction(this.db, async (tx) => {
       await this.lockTask(tx, userId, taskId);
       const inserted = await tx.query(
-        `INSERT INTO subtasks (task_id, subtask_id, title, sort_order)
-         SELECT $1, $2, $3, COALESCE(max(sort_order) + 1, 0) FROM subtasks WHERE task_id = $1
+        `INSERT INTO subtasks (task_id, subtask_id, title, sort_order, field_times)
+         SELECT $1, $2, $3, COALESCE(max(sort_order) + 1, 0), $5::jsonb FROM subtasks WHERE task_id = $1
          HAVING count(*) < $4
          ON CONFLICT (subtask_id) DO NOTHING`,
-        [taskId, subtaskId, title, MAX_SUBTASKS],
+        [taskId, subtaskId, title, MAX_SUBTASKS, JSON.stringify({ title: stampAfter(undefined, edit) })],
       );
       if (!inserted.rowCount) {
         const present = await tx.query("SELECT 1 FROM subtasks WHERE task_id = $1 AND subtask_id = $2", [taskId, subtaskId]);
@@ -154,12 +154,32 @@ export class SubtaskService {
     });
   }
 
-  async removeIfPresent(userId: string, taskId: string, subtaskId: string): Promise<void> {
-    await withTransaction(this.db, async (tx) => {
+  async removeUnlessEdited(
+    userId: string,
+    taskId: string,
+    subtaskId: string,
+    edit: Edit,
+  ): Promise<{ keptTitle: string } | null> {
+    return withTransaction(this.db, async (tx) => {
       await this.lockTask(tx, userId, taskId);
-      const removed = await tx.query("DELETE FROM subtasks WHERE task_id = $1 AND subtask_id = $2", [taskId, subtaskId]);
-      if (removed.rowCount) await this.touch(tx, taskId);
+      const found = await tx.query<{ title: string; field_times: FieldTimes }>(
+        "SELECT title, field_times FROM subtasks WHERE task_id = $1 AND subtask_id = $2",
+        [taskId, subtaskId],
+      );
+      const step = found.rows[0];
+      if (!step) return null;
+      if (editedLater(step.field_times, edit)) return { keptTitle: step.title };
+      await tx.query("DELETE FROM subtasks WHERE task_id = $1 AND subtask_id = $2", [taskId, subtaskId]);
+      await this.touch(tx, taskId);
+      return null;
     });
+  }
+
+  async anyEditedLater(taskId: string, edit: Edit): Promise<boolean> {
+    const steps = await this.db.query<{ field_times: FieldTimes }>("SELECT field_times FROM subtasks WHERE task_id = $1", [
+      taskId,
+    ]);
+    return steps.rows.some((step) => editedLater(step.field_times, { ...edit, seen: {} }));
   }
 
   async arrange(userId: string, taskId: string, orderedIds: string[], edit: Edit): Promise<Overwritten[]> {
