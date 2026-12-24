@@ -40,7 +40,8 @@ const snoozeSchema = z.union([
   z.object({ preset: z.enum(["15m", "1h", "morning"]) }),
   z.object({ until: z.string().datetime({ offset: true }) }),
 ]);
-const scheduledQuery = z.object({ taskId: z.string().uuid() });
+const scheduledQuery = z.object({ taskId: z.string().uuid().optional() });
+const SCHEDULED_LIMIT = 200;
 const deviceSchema = z.object({
   token: z.string().trim().min(1).max(4096),
   platform: z.enum(["android", "ios", "macos", "windows", "linux"]),
@@ -145,25 +146,37 @@ export function reminderRoutes(db: Db): Router {
     const { userId, timezone } = getAuth(res);
     const result = await db.query<{
       reminder_id: string;
+      task_id: string;
       scheduled_at: Date;
       status: string;
       guidance: string | null;
       title: string;
       due_at: Date | null;
+      push: boolean;
+      max_daily_reminders: number;
     }>(
-      `SELECT r.reminder_id, r.scheduled_at, r.status, r.guidance, t.title, t.due_at
-       FROM reminders r JOIN tasks t ON t.task_id = r.task_id
-       WHERE r.user_id = $1 AND r.task_id = $2 AND r.status IN ('scheduled', 'snoozed')
-       ORDER BY r.scheduled_at`,
-      [userId, taskId],
+      `SELECT r.reminder_id, r.task_id, r.scheduled_at, r.status, r.guidance, t.title, t.due_at,
+              COALESCE((COALESCE(o.channels, p.channels)->>'push')::boolean, false) AS push, p.max_daily_reminders
+       FROM reminders r
+       JOIN tasks t ON t.task_id = r.task_id
+       JOIN notification_preferences p ON p.user_id = r.user_id
+       LEFT JOIN category_notification_preferences o ON o.category_id = t.category_id
+       WHERE r.user_id = $1 AND ($2::uuid IS NULL OR r.task_id = $2) AND r.status IN ('scheduled', 'snoozed')
+       ORDER BY r.scheduled_at LIMIT ${SCHEDULED_LIMIT}`,
+      [userId, taskId ?? null],
     );
     res.json({
       reminders: result.rows.map((r) => ({
         id: r.reminder_id,
+        taskId: r.task_id,
+        title: r.title,
+        dueAt: r.due_at?.toISOString() ?? null,
         scheduledAt: r.scheduled_at.toISOString(),
         status: r.status,
+        push: r.push,
         message: r.due_at ? reminderMessage(r.title, r.due_at, r.scheduled_at, timezone, r.guidance) : null,
       })),
+      maxDailyReminders: result.rows[0]?.max_daily_reminders ?? 0,
     });
   });
 

@@ -1,0 +1,70 @@
+name: Mobile
+
+on:
+  pull_request:
+    paths:
+      - system/mobile/**
+      - .github/workflows/mobile.yml
+  push:
+    branches: [main]
+    paths:
+      - system/mobile/**
+      - .github/workflows/mobile.yml
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.9
+
+defaults:
+  run:
+    working-directory: system/mobile
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test integration_test
+      - run: flutter analyze
+      - run: flutter test
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: android, runner: ubuntu-latest, command: flutter build apk --release }
+          - { target: linux, runner: ubuntu-22.04, command: flutter build linux --release }
+          - { target: windows, runner: windows-latest, command: flutter build windows --release }
+          - { target: macos, runner: macos-latest, command: flutter build macos --release }
+          - { target: ios, runner: macos-latest, command: flutter build ios --release --no-codesign }
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: matrix.target == 'android'
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - if: runner.os == 'Linux' && matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev
+      - run: flutter pub get --enforce-lockfile
+      - run: ${{ matrix.command }}

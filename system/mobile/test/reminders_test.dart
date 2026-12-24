@@ -1,0 +1,180 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:taps/data/changes.dart';
+import 'package:taps/data/database.dart';
+import 'package:taps/data/models.dart';
+import 'package:taps/data/reminders.dart';
+import 'package:taps/data/store.dart';
+import 'package:timezone/data/latest_all.dart' as zones;
+
+import 'fake_server.dart';
+
+final _now = DateTime.now().toUtc();
+String _in(Duration time) => isoTime(_now.add(time));
+final _due = _in(const Duration(days: 5));
+
+Json _planned(String id, Duration after, [Json change = const {}]) => {
+  'id': id,
+  'taskId': 't',
+  'title': 'Report',
+  'dueAt': _due,
+  'scheduledAt': _in(after),
+  'status': 'scheduled',
+  'push': true,
+  'message': 'Soon',
+  ...change,
+};
+
+Json _notification(String id, {String? readAt, bool push = true, Duration ago = const Duration(minutes: 1)}) => {
+  'id': '${id.hashCode.toRadixString(16).padLeft(8, '0')}-0000-4000-8000-000000000000',
+  'task': {'id': 't', 'title': id, 'dueAt': _due, 'isCompleted': false},
+  'message': 'Soon',
+  'deliveredAt': _in(-ago),
+  'readAt': readAt,
+  'channels': {'inApp': true, 'push': push, 'browser': false},
+};
+
+void main() {
+  setUpAll(zones.initializeTimeZones);
+
+  group('choosing what the device announces', () {
+    List<String> chosen(List<Json> planned, {Json task = const {}, int perDay = 10, bool deleted = false}) => [
+      for (final r in remindersToSchedule(
+        [for (final p in planned) PlannedReminder(p)],
+        deleted
+            ? const {}
+            : {
+                't': makeTask('t', {'dueAt': _due, ...task}),
+              },
+        now: _now,
+        timezone: 'UTC',
+        maxPerDay: perDay,
+      ))
+        r.id,
+    ];
+    final plan = [
+      _planned('b', const Duration(hours: 49)),
+      _planned('a', const Duration(hours: 25)),
+      _planned('past', const Duration(minutes: -1)),
+      _planned('silent', const Duration(hours: 1), {'push': false}),
+      _planned('unwritten', const Duration(hours: 1), {'message': null}),
+    ];
+
+    test('takes future push reminders in order', () => expect(chosen(plan), ['a', 'b']));
+
+    test('leaves out tasks that were finished, moved or deleted on this device', () {
+      expect(chosen(plan, task: {'isCompleted': true}), isEmpty);
+      expect(chosen(plan, task: {'dueAt': _in(const Duration(days: 9))}), isEmpty);
+      expect(chosen(plan, deleted: true), isEmpty);
+    });
+
+    test('respects the daily limit and the limit of the operating system', () {
+      final day = DateTime.utc(_now.year, _now.month, _now.day + 2);
+      Json at(int minute) =>
+          _planned('$minute', Duration.zero, {'scheduledAt': isoTime(day.add(Duration(minutes: minute)))});
+      expect(chosen([at(1), at(2), at(3), at(24 * 60 + 1)], perDay: 2), ['1', '2', '${24 * 60 + 1}']);
+      expect(chosen([for (var i = 0; i < 100; i += 1) at(i)], perDay: 100), hasLength(maxPlanned));
+    });
+  });
+
+  group('the reminder center', () {
+    late FakeServer server;
+    late LocalStore store;
+    late ReminderCenter center;
+
+    Future<FakeNotifier> open({required bool canSchedule}) async {
+      server = FakeServer()..tasks['t'] = taskJson('t', {'dueAt': _due});
+      store = LocalStore(db: LocalDatabase.inMemory(), api: server.api(), onUser: (_) {}, onSignedOut: () {});
+      await store.sync();
+      final notifier = FakeNotifier(canSchedule: canSchedule);
+      center = ReminderCenter(store: store, notifier: notifier, timezone: () => 'UTC');
+      return notifier;
+    }
+
+    tearDown(() {
+      center.dispose();
+      store.close();
+    });
+
+    test('schedules the plan once, asks for permission then, and removes a finished task', () async {
+      final notifier = await open(canSchedule: true);
+      await center.refresh();
+      expect((notifier.plans.length, notifier.permissionRequests), (1, 0));
+      server.routes['GET /api/reminders'] = (_) => {
+        'reminders': [_planned('a', const Duration(hours: 2))],
+        'maxDailyReminders': 10,
+      };
+      await center.refresh();
+      await center.refresh();
+      expect(
+        [notifier.plans.last, notifier.plans.length, notifier.permissionRequests],
+        [
+          ['a'],
+          2,
+          1,
+        ],
+      );
+
+      server.failure = Failure.unreachable;
+      store.edit([
+        Edit.update('t', {'isCompleted': true}),
+      ]);
+      await center.refresh();
+      expect(notifier.plans.last, isEmpty);
+    });
+
+    test('schedules nothing when the user signed out while being asked for permission', () async {
+      final notifier = await open(canSchedule: true);
+      server.routes['GET /api/reminders'] = (_) => {
+        'reminders': [_planned('a', const Duration(hours: 2))],
+        'maxDailyReminders': 10,
+      };
+      final asked = Completer<void>();
+      notifier.answer = asked.future;
+      final refreshing = center.refresh();
+      while (notifier.permissionRequests == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      center.dispose();
+      asked.complete();
+      await refreshing;
+      expect(notifier.plans, isEmpty);
+      center = ReminderCenter(store: store, notifier: notifier, timezone: () => 'UTC');
+    });
+
+    test('announces new reminders itself only where the system cannot plan them', () async {
+      for (final canSchedule in [true, false]) {
+        final notifier = await open(canSchedule: canSchedule);
+        var delivered = [_notification('old')];
+        server.routes['GET /api/notifications'] = (_) => {
+          'notifications': delivered,
+          'unreadCount': delivered.length,
+          'hasMore': false,
+        };
+        await center.refresh();
+        delivered = [_notification('new'), _notification('quiet', push: false), ...delivered];
+        await center.refresh();
+        await center.refresh();
+        expect(notifier.shown, canSchedule ? isEmpty : ['new']);
+        expect(center.unread, 3);
+        if (canSchedule) {
+          center.dispose();
+          store.close();
+        }
+      }
+    });
+
+    test('drops a reminder that was already handled elsewhere', () async {
+      await open(canSchedule: false);
+      server.routes['GET /api/notifications'] = (_) => {
+        'notifications': [if (!server.calls.any((c) => c.endsWith('/dismiss'))) _notification('n')],
+        'unreadCount': 0,
+        'hasMore': false,
+      };
+      await center.refresh();
+      expect(await center.dismiss(center.notifications.single), isTrue);
+      expect(center.notifications, isEmpty);
+    });
+  });
+}

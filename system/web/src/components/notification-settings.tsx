@@ -15,7 +15,7 @@ import type { Category, CategoryOverride, Channels, Preferences } from "@/lib/ty
 const CHANNEL_LABELS: { key: keyof Channels; label: string; hint: string }[] = [
   { key: "inApp", label: "In-app", hint: "Badge and list under the bell" },
   { key: "browser", label: "Browser", hint: "System notification while TaPS is open in a tab" },
-  { key: "push", label: "Push", hint: "Phone and desktop apps (available once the mobile app ships)" },
+  { key: "push", label: "Push", hint: "Notifications from the TaPS phone and desktop apps" },
 ];
 
 const MIDNIGHT = "24:00";

@@ -1,0 +1,33 @@
+name: taps
+description: "Client for TaPS, the AI-powered task prioritization system."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  file_selector: ^1.1.0
+  flutter:
+    sdk: flutter
+  flutter_local_notifications: ^23.2.0
+  flutter_secure_storage: ^11.2.0
+  flutter_timezone: ^5.1.1
+  http: ^1.7.0
+  intl: ^0.20.3
+  path: ^1.9.1
+  path_provider: ^2.1.7
+  share_plus: ^13.3.1
+  sqlite3: ^3.9.4
+  timezone: ^0.11.2
+  uuid: ^4.7.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
