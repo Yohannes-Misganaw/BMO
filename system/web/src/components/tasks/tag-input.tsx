@@ -12,7 +12,17 @@ export const splitTags = (text: string): string[] =>
     .map((t) => t.trim().replace(/^#/, ""))
     .filter(Boolean);
 
-export function TagInput({ value, onChange, known }: { value: string; onChange: (text: string) => void; known: string[] }) {
+export function TagInput({
+  value,
+  onChange,
+  known,
+  className,
+}: {
+  value: string;
+  onChange: (text: string) => void;
+  known: string[];
+  className: string;
+}) {
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -64,14 +74,14 @@ export function TagInput({ value, onChange, known }: { value: string; onChange: 
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
-        className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
+        className={className}
       />
       <ul
         id={listId}
         role="listbox"
         aria-label="Your tags"
         hidden={!showing}
-        className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+        className="absolute z-10 mt-1 w-full overflow-hidden rounded-sm border border-line bg-surface py-1 shadow-float"
       >
         {matches.map((tag, index) => (
           <li
@@ -83,7 +93,7 @@ export function TagInput({ value, onChange, known }: { value: string; onChange: 
               e.preventDefault();
               choose(tag);
             }}
-            className={`cursor-pointer px-3 py-1.5 text-sm ${index === active ? "bg-indigo-50 text-indigo-800" : "text-slate-700 hover:bg-slate-50"}`}
+            className={`cursor-pointer px-3.5 py-2 ${index === active ? "bg-mist text-cobalt-deep" : "hover:bg-fill"}`}
           >
             #{tag}
           </li>

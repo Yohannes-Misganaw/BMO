@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { failure, LabeledInput, Panel, primaryButton, type Status, StatusLine, success } from "@/components/ui";
+import { Badge, cardClass, failure, LabeledInput, Meter, Panel, primaryButton, type Status, StatusLine, success } from "@/components/ui";
 import { adminApi, type AdminQuotas, QUOTA_LABELS, type QuotaGroup, useAdminData } from "@/lib/admin";
 import { LoadState } from "./admin-page";
 
@@ -36,9 +36,10 @@ function LimitsForm({ limits, onSaved }: { limits: AdminQuotas["limits"]; onSave
     <form onSubmit={save} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-3">
         {GROUPS.map((group) => (
-          <div key={group}>
+          <div key={group} className="rounded-md bg-surface p-4.5">
             <LabeledInput
               label={QUOTA_LABELS[group].name}
+              note={QUOTA_LABELS[group].detail}
               type="number"
               required
               min={0}
@@ -46,13 +47,12 @@ function LimitsForm({ limits, onSaved }: { limits: AdminQuotas["limits"]; onSave
               step={1}
               value={values[group]}
               onChange={(e) => setValues({ ...values, [group]: e.target.value })}
-              className="w-full"
+              className="font-mono"
             />
-            <p className="mt-1 text-xs text-slate-600">{QUOTA_LABELS[group].detail}</p>
           </div>
         ))}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-4">
         <button type="submit" disabled={busy} className={primaryButton}>
           Save limits
         </button>
@@ -66,49 +66,44 @@ export function QuotasPanel() {
   const { data, error, setData } = useAdminData<AdminQuotas>("/quotas");
   if (!data) return <LoadState error={error} loading />;
   return (
-    <div className="space-y-6">
+    <>
       <Panel
         title="Daily limits per user"
-        description="Past a limit, that AI feature falls back to rules or manual entry until the user's next day."
+        description="Past a limit, that AI feature falls back to rules or manual entry until the user's next day"
       >
         <LimitsForm limits={data.limits} onSaved={setData} />
       </Panel>
-      <Panel title="Near or at a limit today" description="Users who have used at least 80% of a daily limit.">
-        {!data.hasUsage && (
-          <p className="text-sm text-slate-600">No AI usage yet. Numbers appear here once people start using TaPS.</p>
-        )}
-        {data.hasUsage && data.users.length === 0 && (
-          <p className="text-sm text-slate-600">Nobody is close to a limit right now.</p>
+      <Panel title="Near or at a limit today" description="People who have used at least 80% of a daily limit">
+        {data.users.length === 0 && (
+          <p className="text-ink-2">
+            {data.hasUsage
+              ? "Nobody is close to a limit right now."
+              : "No AI usage yet. Numbers appear here once people start using TaPS."}
+          </p>
         )}
         {data.users.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="text-xs text-slate-600">
-                <tr>
-                  <th className="py-1.5 font-medium">User</th>
-                  <th className="py-1.5 font-medium">Feature</th>
-                  <th className="py-1.5 text-right font-medium">Used</th>
-                  <th className="py-1.5 pl-6 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.users.map((u) => (
-                  <tr key={`${u.userId}:${u.group}`} className="border-t border-slate-100 text-slate-800">
-                    <td className="py-2">{u.username}</td>
-                    <td className="py-2">{QUOTA_LABELS[u.group].name}</td>
-                    <td className="py-2 text-right tabular-nums">
-                      {u.used} of {u.limit}
-                    </td>
-                    <td className={`py-2 pl-6 ${u.status === "reached" ? "font-medium text-rose-700" : "text-amber-800"}`}>
-                      {u.status === "reached" ? "Limit reached" : "Close"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="space-y-2.5">
+            {data.users.map((u) => (
+              <li
+                key={`${u.userId}:${u.group}`}
+                className={`grid grid-cols-[1fr_auto] items-center gap-x-5 gap-y-2 md:grid-cols-[9rem_8rem_1fr_6.5rem_8.5rem] ${cardClass}`}
+              >
+                <span className="min-w-0 font-semibold break-words">{u.username}</span>
+                <span className="text-ink-2">{QUOTA_LABELS[u.group].name}</span>
+                <div className="col-span-full md:col-auto">
+                  <Meter ratio={u.limit ? u.used / u.limit : 1} tone={u.status === "reached" ? "red" : "amber"} />
+                </div>
+                <span className="font-mono text-sm md:text-right">
+                  {u.used} of {u.limit}
+                </span>
+                <span className="justify-self-end">
+                  <Badge tone={u.status === "reached" ? "red" : "amber"}>{u.status === "reached" ? "Limit reached" : "Close"}</Badge>
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </Panel>
-    </div>
+    </>
   );
 }

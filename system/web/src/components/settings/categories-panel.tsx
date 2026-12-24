@@ -1,10 +1,13 @@
 "use client";
 
+import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { failure, LabeledInput, Panel, primaryButton, secondaryButton, type Status, StatusLine, success } from "@/components/ui";
+import { failure, LabeledInput, Panel, primaryButton, secondaryButton, smallIconButton, type Status, StatusLine, success } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useLocalData } from "@/lib/local/context";
 import type { Category } from "@/lib/types";
+
+const SWATCHES = ["bg-cobalt", "bg-emerald", "bg-amber", "bg-magenta"];
 
 export function CategoriesPanel() {
   const { categories, tasks, online, sync } = useLocalData();
@@ -13,7 +16,7 @@ export function CategoriesPanel() {
   const [removing, setRemoving] = useState<Category | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
-  const taskCount = (id: string) => [...tasks.values()].filter((t) => t.categoryId === id).length;
+  const tasksIn = (id: string) => [...tasks.values()].filter((t) => t.categoryId === id);
 
   async function run(path: string, init: RequestInit, done: string) {
     setBusy(true);
@@ -50,10 +53,10 @@ export function CategoriesPanel() {
 
   return (
     <Panel title="Categories" description="TaPS sorts new tasks into these. Academic, Personal and Work are always there.">
-      {!online && <p className="mb-3 text-sm text-amber-800">Categories can be changed once you are back online.</p>}
-      <ul className="divide-y divide-slate-100">
-        {categories.map((c) => (
-          <li key={c.id} className="py-2 text-sm text-slate-800">
+      {!online && <p className="text-sm text-amber-deep">Categories can be changed once you are back online.</p>}
+      <ul className="space-y-2">
+        {categories.map((c, index) => (
+          <li key={c.id} className="rounded-[16px] bg-surface py-2 pr-2 pl-4">
             {renaming?.id === c.id ? (
               <form onSubmit={rename} className="flex flex-wrap items-end gap-2">
                 <LabeledInput
@@ -75,7 +78,7 @@ export function CategoriesPanel() {
             ) : removing?.id === c.id ? (
               <div role="group" aria-label={`Delete ${c.name}`} className="flex flex-wrap items-center gap-2">
                 <span>
-                  Delete {c.name}? {taskCount(c.id) > 0 && `Its ${taskCount(c.id)} tasks move to Personal.`}
+                  Delete {c.name}? {tasksIn(c.id).length > 0 && `Its ${tasksIn(c.id).length} tasks move to Personal.`}
                 </span>
                 <button type="button" disabled={busy || !online} className={primaryButton} onClick={() => void remove(c)}>
                   Delete
@@ -85,29 +88,29 @@ export function CategoriesPanel() {
                 </button>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-3">
-                <span className="min-w-0 truncate">
-                  {c.name} <span className="text-slate-600">{taskCount(c.id)}</span>
-                </span>
+              <div className="flex min-h-9 items-center gap-3">
+                <span aria-hidden className={`size-3 shrink-0 rounded-[4px] ${SWATCHES[index] ?? "bg-control"}`} />
+                <span className="min-w-0 flex-1 font-semibold break-words">{c.name}</span>
+                <span className="shrink-0 font-mono text-sm text-ink-2">{tasksIn(c.id).filter((t) => !t.isCompleted).length} open</span>
                 {!c.isDefault && (
-                  <span className="flex shrink-0 gap-2">
+                  <span className="flex shrink-0">
                     <button
                       type="button"
                       aria-label={`Rename ${c.name}`}
                       disabled={busy}
-                      className={secondaryButton}
+                      className={smallIconButton}
                       onClick={() => setRenaming({ id: c.id, name: c.name })}
                     >
-                      Rename
+                      <Pencil size={15} aria-hidden />
                     </button>
                     <button
                       type="button"
                       aria-label={`Delete ${c.name}`}
                       disabled={busy}
-                      className={secondaryButton}
+                      className={smallIconButton}
                       onClick={() => setRemoving(c)}
                     >
-                      Delete
+                      <Trash2 size={15} aria-hidden />
                     </button>
                   </span>
                 )}
@@ -116,15 +119,13 @@ export function CategoriesPanel() {
           </li>
         ))}
       </ul>
-      <form onSubmit={add} className="mt-4 flex flex-wrap items-end gap-2">
+      <form onSubmit={add} className="flex items-end gap-2.5 [&>label]:flex-1">
         <LabeledInput label="New category" disabled={busy} required maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />
         <button type="submit" disabled={busy || !online || !name.trim()} className={primaryButton}>
           Add
         </button>
       </form>
-      <div className="mt-3">
-        <StatusLine status={status} />
-      </div>
+      <StatusLine status={status} />
     </Panel>
   );
 }

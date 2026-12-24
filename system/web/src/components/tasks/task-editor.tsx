@@ -1,10 +1,12 @@
 "use client";
 
+import { Sparkles } from "lucide-react";
 import { useState } from "react";
-import { MAX_TAG_LENGTH, MAX_TAGS, splitTags, TagInput } from "@/components/tag-input";
+import { ghostButton, inputClass, labelClass, primaryButton } from "@/components/ui";
 import { fromLocalInputValue, IMPORTANCE_LABELS, priorityLevel, toLocalInputValue } from "@/lib/format";
 import { AUTO_CATEGORY, type TaskDraft } from "@/lib/local/draft";
 import type { Category, RecurrenceUnit, Suggestion } from "@/lib/types";
+import { MAX_TAG_LENGTH, MAX_TAGS, splitTags, TagInput } from "./tag-input";
 
 const PRIORITIES = [
   { value: 90, label: "High" },
@@ -20,6 +22,36 @@ function clampInterval(text: string): number {
   return Math.min(365, Math.max(1, Math.round(Number(text)) || 1));
 }
 
+const fieldClass = (ai: boolean) => `${inputClass} w-full ${ai ? "border-emerald-deep" : ""}`;
+
+function FieldLabel({ ai, children }: { ai: boolean; children: React.ReactNode }) {
+  return (
+    <span className={`flex items-center gap-1.5 ${labelClass}`}>
+      {children}
+      {ai && <Sparkles size={14} role="img" aria-label="filled in by TaPS" className="text-emerald-deep" />}
+    </span>
+  );
+}
+
+function Labeled({
+  label,
+  ai = false,
+  className = "",
+  children,
+}: {
+  label: string;
+  ai?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className={`flex min-w-0 flex-col gap-1.5 ${className}`}>
+      <FieldLabel ai={ai}>{label}</FieldLabel>
+      {children}
+    </label>
+  );
+}
+
 export function TaskEditor({
   initial,
   suggestion,
@@ -30,6 +62,7 @@ export function TaskEditor({
   notice,
   onSave,
   onCancel,
+  onChange,
 }: {
   initial: TaskDraft;
   suggestion: Suggestion | null;
@@ -40,6 +73,7 @@ export function TaskEditor({
   notice: string | null;
   onSave: (draft: TaskDraft) => Promise<void>;
   onCancel: () => void;
+  onChange?: (draft: TaskDraft) => void;
 }) {
   const [draft, setDraft] = useState(initial);
   const initialTagText = initial.tags.join(", ");
@@ -48,6 +82,12 @@ export function TaskEditor({
   const [intervalText, setIntervalText] = useState(String(initial.recurrence?.interval ?? 1));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function change(fields: Partial<TaskDraft>) {
+    const next = { ...draft, ...fields };
+    setDraft(next);
+    onChange?.(next);
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -89,71 +129,49 @@ export function TaskEditor({
     }
   }
 
-  const level = suggestion ? priorityLevel(suggestion.priorityScore) : null;
+  const fromAi = (field: keyof Suggestion & keyof TaskDraft) => {
+    const read = suggestion?.[field];
+    const filled = Array.isArray(read) ? read.length > 0 : read !== null && read !== undefined;
+    return filled && JSON.stringify(read) === JSON.stringify(draft[field]);
+  };
+  const tagsFromAi = suggestion !== null && suggestion.tags.length > 0 && tagText === initialTagText;
 
   return (
-    <form onSubmit={submit} aria-label={heading} className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-slate-700">
-          {heading}
-        </p>
-        {suggestion && level && (
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${level.className}`}>
-            {level.label} priority · {Math.round(suggestion.priorityScore)}
-          </span>
-        )}
-      </div>
-      {notice && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{notice}</p>}
+    <form onSubmit={submit} aria-label={heading} className="@container flex flex-col gap-4">
+      {!suggestion && <p className="font-semibold">{heading}</p>}
+      {notice && <p className="rounded-md bg-amber-soft px-4 py-3 text-sm text-amber-deep">{notice}</p>}
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="sm:col-span-2">
-          <span className="text-xs font-medium text-slate-600">Title</span>
+      <div className="grid gap-4 @sm:grid-cols-2 @xl:grid-cols-6">
+        <Labeled label="Title" ai={fromAi("title")} className="col-span-full">
           <input
             autoFocus
             value={draft.title}
-            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+            onChange={(e) => change({ title: e.target.value })}
             required
             pattern=".*\S.*"
             maxLength={200}
-            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
+            className={fieldClass(fromAi("title"))}
           />
-        </label>
-        <label className="sm:col-span-2">
-          <span className="text-xs font-medium text-slate-600">Description (optional)</span>
-          <textarea
-            value={draft.description ?? ""}
-            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-            rows={2}
-            maxLength={5000}
-            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
-          />
-        </label>
-        <label>
-          <span className="text-xs font-medium text-slate-600">Due</span>
+        </Labeled>
+        <Labeled label="Due" ai={fromAi("dueAt")} className="col-span-full @xl:col-span-3">
           <input
             type="datetime-local"
             value={toLocalInputValue(draft.dueAt)}
-            onChange={(e) => setDraft({ ...draft, dueAt: fromLocalInputValue(e.target.value) })}
-            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
+            onChange={(e) => change({ dueAt: fromLocalInputValue(e.target.value) })}
+            className={`${fieldClass(fromAi("dueAt"))} font-mono text-sm`}
           />
-        </label>
-        <label>
-          <span className="text-xs font-medium text-slate-600">Estimated minutes</span>
+        </Labeled>
+        <Labeled label="Estimated minutes" ai={fromAi("estimatedMinutes")} className="@xl:col-span-3">
           <input
             type="number"
             min={1}
             value={draft.estimatedMinutes ?? ""}
-            onChange={(e) => setDraft({ ...draft, estimatedMinutes: e.target.value ? Number(e.target.value) : null })}
-            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
+            onChange={(e) => change({ estimatedMinutes: e.target.value ? Number(e.target.value) : null })}
+            className={`${fieldClass(fromAi("estimatedMinutes"))} font-mono text-sm`}
           />
-        </label>
-        <label>
-          <span className="text-xs font-medium text-slate-600">Category</span>
-          <select
-            value={draft.categoryId}
-            onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })}
-            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
-          >
+        </Labeled>
+        <Labeled label="Category" ai={fromAi("categoryId")} className="@xl:col-span-2">
+          <select value={draft.categoryId} onChange={(e) => change({ categoryId: e.target.value })} className={fieldClass(fromAi("categoryId"))}>
             {mode === "create" && !suggestion && <option value={AUTO_CATEGORY}>Let TaPS choose</option>}
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -161,13 +179,12 @@ export function TaskEditor({
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          <span className="text-xs font-medium text-slate-600">Importance</span>
+        </Labeled>
+        <Labeled label="Importance" ai={fromAi("importance")} className="@xl:col-span-2">
           <select
             value={draft.importance}
-            onChange={(e) => setDraft({ ...draft, importance: Number(e.target.value) })}
-            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
+            onChange={(e) => change({ importance: Number(e.target.value) })}
+            className={fieldClass(fromAi("importance"))}
           >
             {[1, 2, 3, 4, 5].map((n) => (
               <option key={n} value={n}>
@@ -175,13 +192,12 @@ export function TaskEditor({
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          <span className="text-xs font-medium text-slate-600">Priority</span>
+        </Labeled>
+        <Labeled label="Priority" className="@xl:col-span-2">
           <select
             value={draft.priorityScore ?? ""}
-            onChange={(e) => setDraft({ ...draft, priorityScore: e.target.value ? Number(e.target.value) : null })}
-            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
+            onChange={(e) => change({ priorityScore: e.target.value ? Number(e.target.value) : null })}
+            className={fieldClass(false)}
           >
             <option value="">Automatic</option>
             {initial.priorityScore !== null && !PRIORITIES.some((p) => p.value === initial.priorityScore) && (
@@ -195,23 +211,26 @@ export function TaskEditor({
               </option>
             ))}
           </select>
-        </label>
-        <fieldset className="sm:col-span-2">
-          <legend className="text-xs font-medium text-slate-600">Repeats</legend>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+        </Labeled>
+        <div className="col-span-full flex min-w-0 flex-col gap-1.5 @xl:col-span-3">
+          <FieldLabel ai={tagsFromAi}>Tags, comma separated</FieldLabel>
+          <TagInput value={tagText} onChange={setTagText} known={knownTags} className={fieldClass(tagsFromAi)} />
+        </div>
+        <fieldset className="col-span-full min-w-0 @xl:col-span-3">
+          <legend className={`mb-1.5 ${labelClass}`}>Repeats</legend>
+          <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Repeat frequency"
               value={draft.recurrence?.unit ?? "none"}
               onChange={(e) =>
-                setDraft({
-                  ...draft,
+                change({
                   recurrence:
                     e.target.value === "none"
                       ? null
                       : { unit: e.target.value as RecurrenceUnit, interval: clampInterval(intervalText) },
                 })
               }
-              className="rounded-lg border border-slate-500 bg-white px-3 py-2"
+              className={`${inputClass} flex-1`}
             >
               <option value="none">Does not repeat</option>
               <option value="day">Daily</option>
@@ -219,7 +238,7 @@ export function TaskEditor({
               <option value="month">Monthly</option>
             </select>
             {draft.recurrence && (
-              <label className="flex items-center gap-2 text-slate-600">
+              <label className="flex items-center gap-2 text-ink-2">
                 every
                 <input
                   type="number"
@@ -228,44 +247,45 @@ export function TaskEditor({
                   value={intervalText}
                   onChange={(e) => setIntervalText(e.target.value)}
                   onBlur={() => setIntervalText(String(clampInterval(intervalText)))}
-                  className="w-20 rounded-lg border border-slate-500 bg-white px-3 py-2"
+                  className={`${inputClass} w-18 font-mono text-sm`}
                 />
                 {UNIT_LABELS[draft.recurrence.unit]}
               </label>
             )}
           </div>
         </fieldset>
+        <Labeled label="Description, optional" ai={fromAi("description")} className="col-span-full">
+          <textarea
+            value={draft.description ?? ""}
+            onChange={(e) => change({ description: e.target.value })}
+            rows={2}
+            maxLength={5000}
+            className={fieldClass(fromAi("description"))}
+          />
+        </Labeled>
         {mode === "create" && (
-          <label className="sm:col-span-2">
-            <span className="text-xs font-medium text-slate-600">Steps (one per line, optional)</span>
-            <textarea
-              value={stepsText}
-              onChange={(e) => setStepsText(e.target.value)}
-              rows={3}
-              className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
-            />
-          </label>
+          <Labeled label="Steps, one per line, optional" className="col-span-full">
+            <textarea value={stepsText} onChange={(e) => setStepsText(e.target.value)} rows={3} className={fieldClass(false)} />
+          </Labeled>
         )}
-        <div className="sm:col-span-2">
-          <span className="text-xs font-medium text-slate-600">Tags (comma separated)</span>
-          <TagInput value={tagText} onChange={setTagText} known={knownTags} />
-        </div>
       </div>
 
       {error && (
-        <p role="alert" className="mt-3 text-sm text-rose-700">
+        <p role="alert" className="font-semibold text-red-deep">
           {error}
         </p>
       )}
-      <div className="mt-4 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {suggestion && (
+          <p className="mr-auto flex items-center gap-2 text-sm text-ink-2">
+            <Sparkles size={16} aria-hidden className="text-emerald-deep" />
+            Filled in for you
+          </p>
+        )}
+        <button type="button" onClick={onCancel} className={ghostButton}>
           Cancel
         </button>
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
-        >
+        <button type="submit" disabled={busy} className={primaryButton}>
           {busy ? "Saving…" : mode === "edit" ? "Save changes" : "Save task"}
         </button>
       </div>

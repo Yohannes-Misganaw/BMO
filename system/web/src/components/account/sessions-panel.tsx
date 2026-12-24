@@ -1,8 +1,9 @@
 "use client";
 
+import { Monitor, Smartphone } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { failure, Panel, secondaryButton, type Status, StatusLine, success } from "@/components/ui";
+import { Badge, cardClass, failure, Panel, smallButton, smallGhostButton, type Status, StatusLine, success } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { describeDevice, formatDue } from "@/lib/format";
@@ -44,37 +45,35 @@ export function SessionsPanel() {
   }
 
   return (
-    <Panel title="Signed-in devices" description="Sign out a device you no longer use or do not recognize.">
+    <Panel title="Signed-in devices" description="Sign out a device you no longer use or do not recognize">
       {sessions && (
-        <ul className="divide-y divide-slate-100">
-          {sessions.map((session) => (
-            <li key={session.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-              <div className="min-w-0">
-                <p className="truncate font-medium text-slate-900">
-                  {describeDevice(session.deviceInfo)}
-                  {session.current && <span className="ml-2 text-xs font-normal text-emerald-700">This device</span>}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {session.ipAddress ?? "Unknown address"} · Last active {formatDue(session.lastActiveAt)}
-                </p>
-              </div>
-              {!session.current && (
-                <button
-                  type="button"
-                  className={secondaryButton}
-                  onClick={() => void revoke(session)}
-                  aria-label={`Sign out ${describeDevice(session.deviceInfo)}`}
-                >
-                  Sign out
-                </button>
-              )}
-            </li>
-          ))}
+        <ul className="space-y-2.5">
+          {sessions.map((session) => {
+            const device = describeDevice(session.deviceInfo);
+            const Icon = /Android|iOS/.test(device) ? Smartphone : Monitor;
+            return (
+              <li key={session.id} className={`flex items-center gap-3.5 ${cardClass}`}>
+                <Icon size={22} aria-hidden className="shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-semibold break-words">{device}</h3>
+                  <p className="text-sm break-words text-ink-2">
+                    {session.ipAddress ?? "Unknown address"}, last active {formatDue(session.lastActiveAt)}
+                  </p>
+                </div>
+                {session.current ? (
+                  <Badge tone="mint">This device</Badge>
+                ) : (
+                  <button type="button" className={smallGhostButton} onClick={() => void revoke(session)}>
+                    Sign out<span className="sr-only"> {device}</span>
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
-      {sessions?.length === 1 && <p className="mt-1 text-xs text-slate-500">No other active sessions.</p>}
-      <div className="mt-3 flex items-center gap-3">
-        <button type="button" className={secondaryButton} onClick={() => void revokeAll()}>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={smallButton} onClick={() => void revokeAll()}>
           Sign out everywhere
         </button>
         <StatusLine status={status} />

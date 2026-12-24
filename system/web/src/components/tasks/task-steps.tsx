@@ -1,12 +1,13 @@
 "use client";
 
+import { ArrowUp, Pencil, Plus, X } from "lucide-react";
 import { useState } from "react";
+import { inputClass, smallIconButton } from "@/components/ui";
 import { newId } from "@/lib/ids";
 import { useLocalData } from "@/lib/local/context";
 import type { Subtask, Task } from "@/lib/types";
 
 const MAX_STEPS = 100;
-const iconButton = "rounded px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-200 hover:text-slate-900";
 
 function Step({ task, step, index }: { task: Task; step: Subtask; index: number }) {
   const { edit } = useLocalData();
@@ -27,7 +28,7 @@ function Step({ task, step, index }: { task: Task; step: Subtask; index: number 
   }
 
   return (
-    <li className="flex items-center gap-2 text-sm">
+    <li className="flex min-h-9 items-center gap-1 text-sm">
       <input
         type="checkbox"
         checked={step.isCompleted}
@@ -35,11 +36,11 @@ function Step({ task, step, index }: { task: Task; step: Subtask; index: number 
           void edit({ type: "step.update", taskId: task.id, stepId: step.id, fields: { isCompleted: !step.isCompleted } })
         }
         aria-label={`Step "${step.title}" done`}
-        className="size-4 shrink-0 cursor-pointer accent-indigo-600"
+        className="check size-5"
       />
       {draft === null ? (
         <span
-          className={`min-w-0 flex-1 break-words ${step.isCompleted ? "text-slate-500 line-through" : "text-slate-700"}`}
+          className={`ml-1.5 min-w-0 flex-1 break-words ${step.isCompleted ? "text-ink-2 line-through" : ""}`}
         >
           {step.title}
         </span>
@@ -53,26 +54,28 @@ function Step({ task, step, index }: { task: Task; step: Subtask; index: number 
           onBlur={rename}
           onKeyDown={(e) => {
             if (e.key === "Enter") rename();
-            if (e.key === "Escape") setDraft(null);
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            setDraft(null);
           }}
-          className="min-w-0 flex-1 rounded border border-slate-500 bg-white px-2 py-0.5 text-sm"
+          className={`${inputClass} ml-1.5 flex-1`}
         />
       )}
       {index > 0 && (
-        <button type="button" onClick={moveUp} aria-label={`Move "${step.title}" up`} className={iconButton}>
-          ↑
+        <button type="button" onClick={moveUp} aria-label={`Move "${step.title}" up`} className={smallIconButton}>
+          <ArrowUp size={15} aria-hidden />
         </button>
       )}
-      <button type="button" onClick={() => setDraft(step.title)} aria-label={`Rename "${step.title}"`} className={iconButton}>
-        Rename
+      <button type="button" onClick={() => setDraft(step.title)} aria-label={`Rename "${step.title}"`} className={smallIconButton}>
+        <Pencil size={14} aria-hidden />
       </button>
       <button
         type="button"
         onClick={() => void edit({ type: "step.delete", taskId: task.id, stepId: step.id })}
         aria-label={`Delete step "${step.title}"`}
-        className={iconButton}
+        className={smallIconButton}
       >
-        ✕
+        <X size={15} aria-hidden />
       </button>
     </li>
   );
@@ -91,34 +94,41 @@ export function TaskSteps({ task }: { task: Task }) {
     setNewStep("");
   }
 
+  const done = task.subtasks.filter((s) => s.isCompleted).length;
+
   return (
-    <>
-      <ol className="space-y-1">
+    <div className="rounded-md bg-surface p-4">
+      <div className="mb-1.5 flex items-baseline justify-between gap-3">
+        <h3 className="text-sm font-semibold">Steps</h3>
+        {task.subtasks.length > 0 && (
+          <span className="font-mono text-sm text-ink-2">
+            {done} / {task.subtasks.length}
+            <span className="sr-only"> done</span>
+          </span>
+        )}
+      </div>
+      <ol>
         {task.subtasks.map((step, index) => (
           <Step key={step.id} task={task} step={step} index={index} />
         ))}
       </ol>
       {full ? (
-        <p className="mt-2 text-xs text-slate-600">A task can have at most {MAX_STEPS} steps.</p>
+        <p className="mt-2 text-sm text-ink-2">A task can have at most {MAX_STEPS} steps.</p>
       ) : (
-        <form onSubmit={add} className="mt-2 flex gap-2">
+        <form onSubmit={add} className="mt-1.5 flex items-center gap-2">
           <input
             aria-label={`New step for ${task.title}`}
             value={newStep}
             onChange={(e) => setNewStep(e.target.value)}
             maxLength={200}
             placeholder="Add a step"
-            className="min-w-0 flex-1 rounded-lg border border-slate-500 bg-white px-2.5 py-1 text-sm placeholder:text-slate-500"
+            className={`${inputClass} flex-1`}
           />
-          <button
-            type="submit"
-            disabled={!newStep.trim()}
-            className="rounded-lg px-2.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
-          >
-            Add
+          <button type="submit" aria-label="Add this step" disabled={!newStep.trim()} className={smallIconButton}>
+            <Plus size={18} aria-hidden />
           </button>
         </form>
       )}
-    </>
+    </div>
   );
 }

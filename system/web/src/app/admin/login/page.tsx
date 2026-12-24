@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AuthCard, Field, FormError, SubmitButton } from "@/components/auth-card";
+import { Field, FormError, SubmitButton } from "@/components/auth-card";
+import { Logo } from "@/components/logo";
+import { Glow, linkClass } from "@/components/ui";
 import { adminLogin } from "@/lib/admin";
 
 export default function AdminLoginPage() {
@@ -28,30 +31,38 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <AuthCard
-      title="Administration"
-      subtitle="Sign in with an administrator account."
-      footer={{ text: "Looking for your tasks?", href: "/login", link: "Sign in to TaPS" }}
-    >
-      <form onSubmit={submit} className="space-y-4">
-        <Field
-          label="Email or username"
-          value={identifier}
-          onChange={(e) => setIdentifier(e.target.value)}
-          autoComplete="username"
-          required
-        />
-        <Field
-          label="Password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="current-password"
-          required
-        />
-        <FormError message={error} />
-        <SubmitButton busy={busy}>Sign in</SubmitButton>
-      </form>
-    </AuthCard>
+    <div className="flex flex-1 items-center justify-center p-5">
+      <Glow scene="night" />
+      <main className="w-full max-w-115 rounded-[38px] bg-ground p-6 sm:p-9.5">
+        <Logo />
+        <h1 className="mt-5 text-[2.5rem] leading-[1.1] font-light tracking-tight">Administration</h1>
+        <p className="mt-2 text-ink-2">Sign in with an administrator account.</p>
+        <form onSubmit={submit} className="mt-6 space-y-4">
+          <Field
+            label="Email or username"
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            autoComplete="username"
+            required
+          />
+          <Field
+            label="Password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            required
+          />
+          <FormError message={error} />
+          <SubmitButton busy={busy}>Sign in</SubmitButton>
+        </form>
+        <p className="mt-6 text-sm text-ink-2">
+          Looking for your tasks?{" "}
+          <Link href="/login" className={linkClass}>
+            Go to TaPS
+          </Link>
+        </p>
+      </main>
+    </div>
   );
 }

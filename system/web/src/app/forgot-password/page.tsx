@@ -29,12 +29,12 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthCard
-      title="Reset your password"
-      subtitle="We will email you a link that works for one hour."
+      title="Forgot your password?"
+      subtitle="Enter your email and we will send a link that works for one hour."
       footer={{ text: "Remembered it?", href: "/login", link: "Sign in" }}
     >
       {sent ? (
-        <p role="status" className="text-sm text-slate-700">
+        <p role="status" className="rounded-md bg-mint px-4 py-3.5 text-emerald-deep">
           {sent}
         </p>
       ) : (
@@ -48,7 +48,7 @@ export default function ForgotPasswordPage() {
             required
           />
           <FormError message={error} />
-          <SubmitButton busy={busy}>Send reset link</SubmitButton>
+          <SubmitButton busy={busy}>Send the link</SubmitButton>
         </form>
       )}
     </AuthCard>

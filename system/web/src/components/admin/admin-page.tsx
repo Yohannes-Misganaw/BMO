@@ -1,15 +1,18 @@
 "use client";
 
+import { Cpu, LayoutGrid, LogOut, ScrollText, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Logo } from "@/components/logo";
+import { Glow, headingClass, smallButton } from "@/components/ui";
 import { adminLogout, adminToken, onAdminSignedOut } from "@/lib/admin";
 
 const SECTIONS = [
-  { href: "/admin", label: "Overview" },
-  { href: "/admin/users", label: "Users" },
-  { href: "/admin/quotas", label: "AI quotas" },
-  { href: "/admin/log", label: "Activity log" },
+  { href: "/admin", label: "Overview", icon: LayoutGrid },
+  { href: "/admin/users", label: "Users", icon: Users },
+  { href: "/admin/quotas", label: "AI quotas", icon: Cpu },
+  { href: "/admin/log", label: "Activity log", icon: ScrollText },
 ];
 
 export function AdminPage({ title, children }: { title: string; children: React.ReactNode }) {
@@ -31,41 +34,50 @@ export function AdminPage({ title, children }: { title: string; children: React.
   }, [router]);
 
   if (!ready) {
-    return <main className="flex flex-1 items-center justify-center text-sm text-slate-500">Loading…</main>;
+    return (
+      <main className="flex flex-1 items-center justify-center text-ink-2">
+        <Glow scene="work" />
+        Loading…
+      </main>
+    );
   }
 
+  const item = "flex min-h-11 items-center gap-2 rounded-[14px] px-3 font-semibold whitespace-nowrap lg:gap-3 lg:px-4";
+
   return (
-    <div className="flex flex-1 flex-col bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 text-sm">
-          <p className="font-semibold text-slate-900">
-            TaPS <span className="font-normal text-slate-600">administration</span>
-          </p>
-          <nav aria-label="Administration" className="flex flex-wrap gap-1">
-            {SECTIONS.map(({ href, label }) => (
-              <Link
-                key={href}
-                href={href}
-                aria-current={pathname === href ? "page" : undefined}
-                className={`rounded-lg px-2 py-1 ${
-                  pathname === href ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
-          <button
-            type="button"
-            onClick={() => void adminLogout()}
-            className="rounded-lg px-2 py-1 text-slate-600 hover:bg-slate-100"
-          >
-            Sign out
-          </button>
-        </div>
+    <div className="mx-auto grid w-full max-w-400 flex-1 content-start gap-5 p-4 sm:p-6 lg:grid-cols-[14.75rem_minmax(0,1fr)] lg:content-stretch lg:gap-6">
+      <Glow scene="work" />
+      <a href="#content" className="sr-only z-30 rounded-full bg-ink px-5 py-3 font-semibold text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
+        Skip to content
+      </a>
+      <header className="glass flex min-w-0 flex-col gap-3 rounded-lg p-3.5 lg:sticky lg:top-6 lg:h-[calc(100dvh-3rem)] lg:gap-6 lg:py-5">
+        <p className="flex items-center gap-1.5 px-1.5 text-sm leading-tight text-ink-2">
+          <Logo plain />
+          <span>
+            <span className="block text-xl font-semibold tracking-tight text-ink">TaPS</span>
+            Administration
+          </span>
+        </p>
+        <nav aria-label="Administration" className="flex flex-wrap gap-1 lg:flex-1 lg:flex-col lg:flex-nowrap">
+          {SECTIONS.map(({ href, label, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={pathname === href ? "page" : undefined}
+              className={`${item} ${pathname === href ? "bg-ink text-white" : "text-ink-2 hover:bg-fill"}`}
+            >
+              <Icon size={18} aria-hidden />
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <button type="button" onClick={() => void adminLogout()} className={`${item} self-start text-ink-2 hover:bg-fill lg:self-stretch`}>
+          <LogOut size={18} aria-hidden />
+          Sign out
+        </button>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
-        <h1 className="mb-6 text-2xl font-semibold text-slate-900">{title}</h1>
+      <main id="content" tabIndex={-1} className="flex min-w-0 flex-col gap-5 outline-none">
+        <h1 className={`px-1 lg:pt-2 ${headingClass}`}>{title}</h1>
         {children}
       </main>
     </div>
@@ -75,12 +87,12 @@ export function AdminPage({ title, children }: { title: string; children: React.
 export function LoadState({ error, loading }: { error: string | null; loading: boolean }) {
   if (error) {
     return (
-      <p role="alert" className="text-sm text-rose-700">
+      <p role="alert" className="font-semibold text-red-deep">
         {error}
       </p>
     );
   }
-  return loading ? <p className="text-sm text-slate-500">Loading…</p> : null;
+  return loading ? <p className="text-ink-2">Loading…</p> : null;
 }
 
 export function Pager({
@@ -95,13 +107,12 @@ export function Pager({
   onChange: (offset: number) => void;
 }) {
   if (offset === 0 && !hasMore) return null;
-  const button = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 disabled:opacity-50";
   return (
-    <div className="mt-4 flex gap-2">
-      <button type="button" className={button} disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>
+    <div className="flex justify-end gap-2">
+      <button type="button" className={smallButton} disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>
         Newer
       </button>
-      <button type="button" className={button} disabled={!hasMore} onClick={() => onChange(offset + limit)}>
+      <button type="button" className={smallButton} disabled={!hasMore} onClick={() => onChange(offset + limit)}>
         Older
       </button>
     </div>

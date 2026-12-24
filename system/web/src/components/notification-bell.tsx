@@ -1,9 +1,11 @@
 "use client";
 
+import { Bell } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { cardClass, iconButton, LabeledInput, linkClass, primaryButton, smallButton, smallGhostButton } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { formatDue, fromLocalInputValue, toLocalInputValue } from "@/lib/format";
+import { formatShortDue, fromLocalInputValue, toLocalInputValue } from "@/lib/format";
 import type { AppNotification } from "@/lib/types";
 
 const POLL_MS = 60_000;
@@ -11,6 +13,15 @@ const POLL_MS = 60_000;
 type Snooze = { preset: "15m" | "1h" | "morning" } | { until: string };
 
 type NotificationPage = { notifications: AppNotification[]; unreadCount: number; hasMore: boolean };
+
+const SNOOZES = [
+  { preset: "15m", label: { short: "15 min", long: "in 15 minutes" } },
+  { preset: "1h", label: { short: "1 hour", long: "in 1 hour" } },
+  { preset: "morning", label: { short: "Morning", long: "in the morning" } },
+] as const;
+
+const rowButton =
+  "min-h-8 rounded-full border border-line bg-ground px-2 text-sm font-semibold hover:bg-surface disabled:opacity-50";
 
 const deliveryKey = (n: AppNotification) => `${n.id}:${n.deliveredAt}`;
 
@@ -49,60 +60,62 @@ function NotificationRow({
     }
   }
 
-  const button = "rounded-md px-2 py-1 text-xs text-slate-600 hover:bg-slate-100 disabled:opacity-50";
-
   return (
-    <li className={`px-4 py-3 ${item.readAt ? "" : "bg-indigo-50/60"}`}>
-      <p className="text-sm font-medium text-slate-900">{item.task.title}</p>
-      <p className="mt-0.5 text-sm text-slate-700">{item.message}</p>
-      <p className="mt-1 text-xs text-slate-500">
-        {formatDue(item.deliveredAt)}
-        {item.task.isCompleted ? " · task done" : ""}
+    <li className={cardClass}>
+      <div className="flex items-baseline gap-2">
+        {!item.readAt && <span role="img" aria-label="Unread" className="size-2 shrink-0 self-center rounded-full bg-cobalt" />}
+        <h3 className="min-w-0 flex-1 font-semibold break-words">{item.task.title}</h3>
+        <time dateTime={item.deliveredAt} className="shrink-0 font-mono text-xs text-ink-2">
+          {formatShortDue(item.deliveredAt)}
+        </time>
+      </div>
+      <p className="mt-1.5 text-sm break-words text-ink-2">
+        {item.message}
+        {item.task.isCompleted ? " This task is done." : ""}
       </p>
-      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label={`Actions for ${item.task.title}`}>
-        <button type="button" disabled={busy} className={button} onClick={() => void run(() => onSnooze(item, { preset: "15m" }))}>
-          15 min
-        </button>
-        <button type="button" disabled={busy} className={button} onClick={() => void run(() => onSnooze(item, { preset: "1h" }))}>
-          1 hour
+      <div className="mt-2.5 flex flex-wrap items-center gap-1" role="group" aria-label={`Actions for ${item.task.title}`}>
+        {SNOOZES.map(({ preset, label }) => (
+          <button
+            key={preset}
+            type="button"
+            disabled={busy}
+            className={rowButton}
+            aria-label={`Remind me again ${label.long}`}
+            onClick={() => void run(() => onSnooze(item, { preset }))}
+          >
+            {label.short}
+          </button>
+        ))}
+        <button type="button" disabled={busy} className={rowButton} onClick={() => setPicking((v) => !v)} aria-expanded={picking}>
+          Pick a time
         </button>
         <button
           type="button"
           disabled={busy}
-          className={button}
-          onClick={() => void run(() => onSnooze(item, { preset: "morning" }))}
+          className="ml-auto min-h-8 rounded-full px-2 text-sm font-semibold text-red-deep hover:bg-red-soft disabled:opacity-50"
+          onClick={() => void run(() => onDismiss(item))}
         >
-          Next morning
-        </button>
-        <button type="button" disabled={busy} className={button} onClick={() => setPicking((v) => !v)} aria-expanded={picking}>
-          Pick a time…
-        </button>
-        <button type="button" disabled={busy} className={`${button} text-rose-700`} onClick={() => void run(() => onDismiss(item))}>
           Dismiss
         </button>
       </div>
       {picking && (
         <form
-          className="mt-2 flex items-center gap-2"
+          className="mt-2.5 flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             const until = fromLocalInputValue(custom);
             if (until) void run(async () => (await onSnooze(item, { until })) && setPicking(false));
           }}
         >
-          <label className="sr-only" htmlFor={`snooze-${item.id}`}>
-            Remind me at
-          </label>
-          <input
-            id={`snooze-${item.id}`}
+          <LabeledInput
+            label="Remind me at"
             type="datetime-local"
             required
             min={toLocalInputValue(new Date().toISOString())}
             value={custom}
             onChange={(e) => setCustom(e.target.value)}
-            className="rounded-md border border-slate-500 px-2 py-1 text-xs"
           />
-          <button type="submit" disabled={busy || !custom} className="rounded-md bg-indigo-600 px-2 py-1 text-xs text-white disabled:opacity-50">
+          <button type="submit" disabled={busy || !custom} className={primaryButton}>
             Snooze
           </button>
         </form>
@@ -120,6 +133,7 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const seen = useRef<Set<string> | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const bell = useRef<HTMLButtonElement>(null);
@@ -245,6 +259,25 @@ export function NotificationBell() {
     }
   }
 
+  async function clearAll() {
+    setClearing(true);
+    try {
+      for (const item of visible) {
+        try {
+          await api(`/api/notifications/${item.id}/dismiss`, { method: "POST" });
+        } catch (err) {
+          if (!(err instanceof ApiError) || err.status !== 404) throw err;
+        }
+        remove(item.id);
+      }
+      await load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setClearing(false);
+    }
+  }
+
   return (
     <div className="relative" ref={panel}>
       <button
@@ -252,15 +285,12 @@ export function NotificationBell() {
         type="button"
         onClick={() => void toggle()}
         aria-expanded={open}
-        aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
-        className="relative rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+        aria-label={unread ? `Reminders, ${unread} unread` : "Reminders"}
+        className={`relative ${iconButton}`}
       >
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" strokeLinecap="round" />
-        </svg>
+        <Bell size={18} aria-hidden />
         {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-rose-600 px-1 text-center text-[10px] font-semibold leading-4 text-white">
+          <span className="absolute -top-0.75 -right-0.75 grid h-4.75 min-w-4.75 place-items-center rounded-full bg-red-deep px-1 text-xs font-semibold text-white">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
@@ -268,41 +298,41 @@ export function NotificationBell() {
       {open && (
         <div
           role="dialog"
-          aria-label="Notifications"
-          className="absolute right-0 z-20 mt-2 w-96 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+          aria-label="Reminders"
+          className="absolute right-0 z-20 mt-3 flex max-h-[calc(100dvh-7rem)] w-110 max-w-[calc(100vw-2rem)] flex-col gap-3 overflow-y-auto rounded-lg border border-glass-edge bg-ground p-4 shadow-float sm:p-5"
         >
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
-            <h2 className="text-sm font-semibold text-slate-900">Reminders</h2>
-            <Link href="/settings" className="text-xs text-indigo-600 hover:underline">
-              Notification settings
-            </Link>
+          <div className="flex items-center justify-between gap-3 px-1">
+            <h2 className="text-lg font-semibold">Reminders</h2>
+            {visible.length > 0 && (
+              <button type="button" disabled={clearing} className={smallGhostButton} onClick={() => void clearAll()}>
+                {clearing ? "Clearing…" : "Clear all"}
+              </button>
+            )}
           </div>
           {error && (
-            <p role="alert" className="px-4 py-2 text-xs text-rose-700">
+            <p role="alert" className="px-1 text-sm font-semibold text-red-deep">
               {error}
             </p>
           )}
           {visible.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-slate-500">No reminders right now.</p>
+            <p className="px-1 py-6 text-center text-ink-2">No reminders right now.</p>
           ) : (
-            <ul className="max-h-[28rem] divide-y divide-slate-100 overflow-y-auto">
+            <ul className="space-y-2.5">
               {visible.map((item) => (
                 <NotificationRow key={item.id} item={item} onSnooze={snooze} onDismiss={dismiss} />
               ))}
             </ul>
           )}
-          {hasMore && (
-            <div className="border-t border-slate-100 px-4 py-2 text-center">
-              <button
-                type="button"
-                disabled={loadingMore}
-                onClick={() => void loadOlder()}
-                className="text-xs font-medium text-indigo-600 hover:underline disabled:opacity-50"
-              >
+          <div className="flex items-center justify-between gap-3 px-1 text-sm">
+            <Link href="/settings" className={linkClass}>
+              Reminder settings
+            </Link>
+            {hasMore && (
+              <button type="button" disabled={loadingMore} onClick={() => void loadOlder()} className={smallButton}>
                 Show older
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
     </div>

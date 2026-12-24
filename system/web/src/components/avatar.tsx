@@ -42,7 +42,7 @@ export function Avatar({ user, size }: { user: User; size: number }) {
   return (
     <span
       aria-hidden
-      className="flex items-center justify-center rounded-full bg-indigo-100 font-semibold text-indigo-700"
+      className="flex items-center justify-center rounded-full bg-lilac font-semibold text-ink"
       style={{ width: size, height: size, fontSize: size * 0.4 }}
     >
       {(user.displayName ?? user.username).charAt(0).toUpperCase()}

@@ -18,6 +18,18 @@ export function formatDue(iso: string | null): string | null {
   return iso ? dateTime.format(new Date(iso)) : null;
 }
 
+const timeOnly = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const dayAndTime = new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
+const dateAndTime = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+export const formatTime = (iso: string): string => timeOnly.format(new Date(iso));
+
+export function formatShortDue(iso: string, now = Date.now()): string {
+  const due = new Date(iso);
+  if (due.toDateString() === new Date(now).toDateString()) return `Today ${timeOnly.format(due)}`;
+  return (Math.abs(due.getTime() - now) < 6 * 86_400_000 ? dayAndTime : dateAndTime).format(due);
+}
+
 export function isOverdue(iso: string | null, completed: boolean): boolean {
   return !completed && iso !== null && new Date(iso).getTime() < Date.now();
 }
@@ -25,14 +37,14 @@ export function isOverdue(iso: string | null, completed: boolean): boolean {
 export function formatMinutes(minutes: number | null): string | null {
   if (!minutes) return null;
   if (minutes < 60) return `${minutes} min`;
-  const hours = minutes / 60;
-  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)} h${rest ? ` ${String(rest).padStart(2, "0")}` : ""}`;
 }
 
-export function priorityLevel(score: number): { label: string; className: string } {
-  if (score >= 70) return { label: "High", className: "bg-rose-100 text-rose-800" };
-  if (score >= 40) return { label: "Medium", className: "bg-amber-100 text-amber-800" };
-  return { label: "Low", className: "bg-slate-100 text-slate-700" };
+export function priorityLevel(score: number): { label: string; tone: "red" | "amber" | "plain" } {
+  if (score >= 70) return { label: "High", tone: "red" };
+  if (score >= 40) return { label: "Medium", tone: "amber" };
+  return { label: "Low", tone: "plain" };
 }
 
 export const IMPORTANCE_LABELS = ["Trivial", "Low", "Normal", "High", "Critical"];

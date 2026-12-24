@@ -41,10 +41,10 @@ export function DeletePanel() {
   return (
     <Panel
       title="Delete account"
-      description="Signs you out everywhere and permanently removes your account and all its data within 30 days. Until then you can sign in to restore it."
+      description="Signs you out everywhere, then permanently removes your account and all its data within 30 days. Until then you can sign in to restore it."
     >
       {open ? (
-        <form onSubmit={submit} className="space-y-3">
+        <form onSubmit={submit} className="flex flex-col gap-3">
           <LabeledInput
             label="Enter your password to confirm"
             type="password"
@@ -53,7 +53,7 @@ export function DeletePanel() {
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full max-w-xs"
+            className="max-w-xs"
           />
           <div className="flex items-center gap-2">
             <button type="submit" disabled={busy} className={dangerButton}>
@@ -66,8 +66,8 @@ export function DeletePanel() {
           <StatusLine status={status} />
         </form>
       ) : (
-        <button type="button" className="text-sm font-medium text-rose-700 hover:underline" onClick={() => setOpen(true)}>
-          Delete account…
+        <button type="button" className={`${dangerButton} self-start`} onClick={() => setOpen(true)}>
+          Delete my account…
         </button>
       )}
     </Panel>
