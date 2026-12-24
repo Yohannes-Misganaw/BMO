@@ -1,5 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { Agent, request } from "node:https";
 
 const { BASE_URL = "https://localhost", JWT_SECRET, SECONDS = "30", POLL_SECONDS = "8" } = process.env;
 if (!JWT_SECRET) throw new Error("Set JWT_SECRET to the secret of the server under test");
@@ -7,6 +8,7 @@ if (!JWT_SECRET) throw new Error("Set JWT_SECRET to the secret of the server und
 const LIMITS = { interactiveMs: 200, searchMs: 1000, syncMs: 10_000 };
 const LARGE_ACCOUNT_TASKS = 10_000;
 const REQUEST_TIMEOUT_MS = 30_000;
+const OPEN_CONNECTIONS = 256;
 const failures = [];
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -21,17 +23,35 @@ const clients = readFileSync(0, "utf8").trim().split("\n").map((line) => {
   return { token: tokenFor(userId, sessionId), clientId: randomUUID(), cursor: null };
 });
 
+const agent = new Agent({ keepAlive: true, maxSockets: OPEN_CONNECTIONS, scheduling: "fifo" });
+
+function send(client, path, body) {
+  return new Promise((resolve, reject) => {
+    const outgoing = request(
+      BASE_URL + path,
+      {
+        agent,
+        method: body ? "POST" : "GET",
+        headers: { authorization: `Bearer ${client.token}`, "content-type": "application/json" },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      },
+      (response) => {
+        const chunks = [];
+        response.on("data", (chunk) => chunks.push(chunk));
+        response.on("error", reject);
+        response.on("end", () => resolve({ status: response.statusCode, text: Buffer.concat(chunks).toString() }));
+      },
+    );
+    outgoing.on("error", reject);
+    outgoing.end(body && JSON.stringify(body));
+  });
+}
+
 async function call(client, path, body) {
   const started = performance.now();
-  const response = await fetch(BASE_URL + path, {
-    method: body ? "POST" : "GET",
-    headers: { authorization: `Bearer ${client.token}`, "content-type": "application/json" },
-    body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  const answer = await response.json();
-  if (!response.ok) throw new Error(`${path} answered ${response.status}: ${JSON.stringify(answer).slice(0, 200)}`);
-  return { ms: performance.now() - started, answer };
+  const { status, text } = await send(client, path, body);
+  if (status < 200 || status > 299) throw new Error(`${path} answered ${status}: ${text.slice(0, 200)}`);
+  return { ms: performance.now() - started, answer: JSON.parse(text) };
 }
 
 async function sync(client, changes = []) {

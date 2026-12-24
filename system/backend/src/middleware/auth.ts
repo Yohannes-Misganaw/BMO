@@ -1,3 +1,4 @@
+import { createSecretKey } from "node:crypto";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type { Db } from "../db/pool.js";
 import { forbidden, unauthorized } from "../lib/errors.js";
@@ -14,12 +15,13 @@ export type AuthContext = {
 };
 
 export function createAuthMiddleware(db: Db, jwtSecret: string): RequestHandler {
+  const key = createSecretKey(jwtSecret, "utf8");
   return async (req: Request, res: Response, next: NextFunction) => {
     const header = req.header("authorization");
     const token = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
     if (!token) throw unauthorized();
 
-    const claims = verifyAccessToken(token, jwtSecret);
+    const claims = verifyAccessToken(token, key);
     if (!claims) throw unauthorized("Invalid or expired access token");
 
     const result = await db.query<{

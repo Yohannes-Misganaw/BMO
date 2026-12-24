@@ -1,11 +1,10 @@
 import { z } from "zod";
 import type { Db } from "../../db/pool.js";
-import { HttpError } from "../../lib/errors.js";
+import { HttpError, unauthorized } from "../../lib/errors.js";
 import { reportError } from "../../lib/report-error.js";
 import type { AiClient } from "../ai/client.js";
 import type { AiTaskQueue } from "../ai/task-queue.js";
-import type { AuthService, PublicUser } from "../auth/service.js";
-import { type CategoryDto, listCategories } from "../categories/routes.js";
+import { type AuthService, type PublicUser, toPublicUser, USER_COLUMNS, type UserRow } from "../auth/service.js";
 import { rescoreStaleTasks } from "../tasks/rescore.js";
 import { ChangedMeanwhileError, type TaskDto, type TaskService, type UpdateTaskInput } from "../tasks/service.js";
 import type { SubtaskService } from "../tasks/subtasks.js";
@@ -16,6 +15,10 @@ import { type Change, changeSchema, type SyncRequest } from "./schemas.js";
 const PAGE_SIZE = 1000;
 const MERGE_ATTEMPTS = 5;
 const SCORING_WAIT_MS = 2000;
+const CATEGORIES = `
+  SELECT COALESCE(json_agg(json_build_object('id', c.category_id, 'name', c.name, 'isDefault', c.is_default)
+                           ORDER BY c.is_default DESC, lower(c.name)), '[]')
+  FROM categories c WHERE c.user_id = $1`;
 
 export type ChangeResult = {
   id: string;
@@ -25,18 +28,26 @@ export type ChangeResult = {
   message?: string;
 };
 
+type SyncedCategory = { id: string; name: string; isDefault: boolean };
+
 export type SyncResponse = {
   results: ChangeResult[];
   tasks: TaskDto[];
   deleted: string[];
-  categories: CategoryDto[];
+  categories: SyncedCategory[];
   user: PublicUser;
   reset: boolean;
   cursor: string;
   hasMore: boolean;
 };
 
-type LatestState = { xid: string; reachable: boolean; hasChanges: boolean; hasDeletions: boolean };
+type LatestState = {
+  xid: string;
+  reachable: boolean;
+  has_changes: boolean;
+  has_deletions: boolean;
+  categories: SyncedCategory[];
+} & UserRow;
 type Outcome = Omit<ChangeResult, "id">;
 type ChangeOf<T extends Change["type"]> = Extract<Change, { type: T }>;
 
@@ -66,7 +77,7 @@ export class SyncService {
     const position = latest.reachable ? cursor : { since: null, page: null };
     const next = position.page?.next ?? latest.xid;
 
-    const isQuiet = position.since !== null && position.page === null && !latest.hasChanges;
+    const isQuiet = position.since !== null && position.page === null && !latest.has_changes;
     const { tasks, next: more } = isQuiet
       ? { tasks: [], next: null }
       : await this.tasks.listChanged(userId, position.since, position.page, PAGE_SIZE);
@@ -76,15 +87,15 @@ export class SyncService {
     const extra = await this.tasks.getMany(userId, missing);
 
     const deleted =
-      position.since === null || latest.hasDeletions || missing.length
+      position.since === null || latest.has_deletions || missing.length
         ? await this.listDeleted(userId, position.since ?? latest.xid, missing)
         : [];
     return {
       results,
       tasks: [...tasks, ...extra.values()],
       deleted,
-      categories: await listCategories(this.db, userId),
-      user: await this.auth.getUser(userId),
+      categories: isQuiet ? latest.categories : await this.listCategories(userId),
+      user: isQuiet ? toPublicUser(latest) : await this.auth.getUser(userId),
       reset,
       cursor: writeCursor(more ? { since: position.since, page: { next, ...more } } : { since: next, page: null }),
       hasMore: more !== null,
@@ -105,12 +116,21 @@ export class SyncService {
     const result = await this.db.query<LatestState>({
       name: "sync-latest-state",
       text: `SELECT x::text AS xid, ($2::text IS NULL OR $2::text::xid8 <= x) AS reachable,
-                    EXISTS (SELECT 1 FROM tasks WHERE user_id = $1 AND changed_xid >= $3::text::xid8) AS "hasChanges",
-                    EXISTS (SELECT 1 FROM deleted_tasks WHERE user_id = $1 AND changed_xid >= $3::text::xid8) AS "hasDeletions"
-             FROM (SELECT pg_snapshot_xmin(pg_current_snapshot()) AS x) s`,
+                    EXISTS (SELECT 1 FROM tasks WHERE user_id = $1 AND changed_xid >= $3::text::xid8) AS has_changes,
+                    EXISTS (SELECT 1 FROM deleted_tasks WHERE user_id = $1 AND changed_xid >= $3::text::xid8) AS has_deletions,
+                    (${CATEGORIES}) AS categories,
+                    ${USER_COLUMNS}
+             FROM users u, (SELECT pg_snapshot_xmin(pg_current_snapshot()) AS x) s
+             WHERE u.user_id = $1`,
       values: [userId, page?.next ?? since, since],
     });
-    return result.rows[0]!;
+    if (!result.rows[0]) throw unauthorized();
+    return result.rows[0];
+  }
+
+  private async listCategories(userId: string): Promise<SyncedCategory[]> {
+    const result = await this.db.query<{ categories: SyncedCategory[] }>(`SELECT (${CATEGORIES}) AS categories`, [userId]);
+    return result.rows[0]!.categories;
   }
 
   private async listDeleted(userId: string, since: string, taskIds: string[]): Promise<string[]> {

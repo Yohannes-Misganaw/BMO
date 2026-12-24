@@ -12,7 +12,9 @@
 	tls {
 		protocols tls1.2 tls1.3
 	}
-	encode zstd gzip
+	encode zstd gzip {
+		minimum_length 4096
+	}
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff

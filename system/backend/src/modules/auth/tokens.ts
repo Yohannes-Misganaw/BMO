@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, type KeyObject, randomBytes } from "node:crypto";
 import jwt from "jsonwebtoken";
 
 export type AccessClaims = { sub: string; sid: string; role: "user" | "admin" };
@@ -11,7 +11,7 @@ export function signAccessToken(claims: AccessClaims, secret: string, ttlSeconds
   });
 }
 
-export function verifyAccessToken(token: string, secret: string): AccessClaims | null {
+export function verifyAccessToken(token: string, secret: KeyObject): AccessClaims | null {
   try {
     const payload = jwt.verify(token, secret, { algorithms: ["HS256"] });
     if (typeof payload === "string" || typeof payload.sub !== "string" || typeof payload.sid !== "string") {
