@@ -131,7 +131,7 @@ export class AuthService {
         });
       }
       const restored = await this.db.query(
-        "UPDATE users SET deletion_scheduled_at = NULL WHERE user_id = $1 AND deletion_scheduled_at > now()",
+        "UPDATE users SET deletion_scheduled_at = NULL WHERE user_id = $1 AND COALESCE(deletion_scheduled_at > now(), true)",
         [user.user_id],
       );
       if (!restored.rowCount) throw unauthorized("Invalid credentials");

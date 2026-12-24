@@ -160,7 +160,7 @@ describe("failed reset emails", () => {
     }
     send.mockRestore();
     log.mockRestore();
-    await requestReset();
+    for (let link = 1; link <= 3; link += 1) await requestReset();
   });
 });
 
@@ -184,7 +184,8 @@ describe("account deletion", () => {
 
   it("restores the account when the owner signs in with restore", async () => {
     await deleteMe(user.password).expect(200);
-    await login(user.password, { restore: true }).expect(200);
+    const attempts = await Promise.all(Array.from({ length: 4 }, () => login(user.password, { restore: true })));
+    expect(attempts.map((r) => r.status)).toEqual([200, 200, 200, 200]);
     await login(user.password).expect(200);
   });
 

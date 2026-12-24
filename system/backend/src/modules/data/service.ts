@@ -94,20 +94,21 @@ export class DataService {
           series_id: place.seriesId,
           occurrence_index: place.occurrence,
           created_at: task.createdAt ?? now.toISOString(),
+          scored_at: task.priorityOverridden ? now.toISOString() : new Date(0).toISOString(),
         };
       });
       await tx.query(
         `INSERT INTO tasks (task_id, user_id, category_id, title, description, due_at, estimated_minutes, importance,
                             priority_score, priority_overridden, is_completed, completed_at, recurrence_rule, series_id,
-                            occurrence_index, created_at)
+                            occurrence_index, created_at, scored_at)
          SELECT task_id, $1, category_id, title, description, due_at, estimated_minutes, importance, priority_score,
                 priority_overridden, is_completed, completed_at, recurrence_rule, series_id, occurrence_index,
-                created_at
+                created_at, scored_at
          FROM jsonb_to_recordset($2::jsonb) AS r(
            task_id uuid, category_id uuid, title text, description text, due_at timestamptz, estimated_minutes int,
            importance smallint, priority_score numeric, priority_overridden boolean, is_completed boolean,
            completed_at timestamptz, recurrence_rule jsonb, series_id uuid, occurrence_index int,
-           created_at timestamptz)`,
+           created_at timestamptz, scored_at timestamptz)`,
         [userId, JSON.stringify(rows)],
       );
 

@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from .schemas import ParsedTask, ParseRequest
+from .schemas import EvaluateRequest, EvaluateResponse, ParsedTask, ParseRequest
 
 NUMBER_WORDS = {
     "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
@@ -302,6 +302,13 @@ def infer_importance(text: str) -> int:
     if any(_contains(text, kw) for kw in IMPORTANCE_DOWN):
         score -= 1
     return max(1, min(5, score))
+
+
+def evaluate_with_rules(request: EvaluateRequest) -> EvaluateResponse:
+    text = f"{request.title}\n{request.description or ''}"
+    return EvaluateResponse(
+        category=infer_category(text, request.categories), importance=infer_importance(text), source="rules"
+    )
 
 
 def _clean_title(raw: str, fallback: str) -> str:

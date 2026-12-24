@@ -2,11 +2,12 @@ import { Router } from "express";
 import type { Db } from "../../db/pool.js";
 import { getAuth } from "../../middleware/auth.js";
 import type { TaskService } from "../tasks/service.js";
+import type { WeeklyReviewService } from "../insights/weekly.js";
 import type { RecommendationService } from "./recommendations.js";
 
 const UPCOMING_LIMIT = 10;
 
-export function dashboardRoutes(db: Db, tasks: TaskService, recommendations: RecommendationService): Router {
+export function dashboardRoutes(db: Db, tasks: TaskService, recommendations: RecommendationService, weekly: WeeklyReviewService): Router {
   const router = Router();
 
   router.get("/", async (_req, res) => {
@@ -30,7 +31,7 @@ export function dashboardRoutes(db: Db, tasks: TaskService, recommendations: Rec
        FROM tasks WHERE user_id = $1`,
       [userId, timezone],
     );
-    const [upcoming, latest] = await Promise.all([
+    const [upcoming, latest, weeklyReview] = await Promise.all([
       tasks.list(userId, timezone, {
         view: "upcoming",
         sort: "due",
@@ -39,6 +40,7 @@ export function dashboardRoutes(db: Db, tasks: TaskService, recommendations: Rec
         offset: 0,
       }),
       recommendations.latest(userId),
+      weekly.latest(userId),
     ]);
     const c = counts.rows[0]!;
     res.json({
@@ -52,6 +54,7 @@ export function dashboardRoutes(db: Db, tasks: TaskService, recommendations: Rec
       upcoming: upcoming.tasks,
       recommendation: latest,
       recommendationDue: await recommendations.isDue(userId, timezone, latest),
+      weeklyReview,
     });
   });
 

@@ -77,3 +77,10 @@ export function describeDevice(userAgent: string | null): string {
   if (!app) return userAgent.slice(0, 60);
   return system ? `${app} on ${system}` : app;
 }
+
+export function formatLead(hours: number | null): string {
+  if (hours === null) return "–";
+  if (hours < 1) return "Under 1 h";
+  if (hours < 48) return `${Math.round(hours)} h`;
+  return `${(hours / 24).toFixed(1)} days`;
+}

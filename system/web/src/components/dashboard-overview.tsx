@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { formatDue, formatMinutes, isOverdue } from "@/lib/format";
 import type { DashboardData, Task, TaskView } from "@/lib/types";
@@ -66,6 +67,19 @@ export function DashboardOverview({
         <Stat label="Overdue" value={data.counts.overdue} tone="danger" onClick={() => onSelectView("overdue")} />
         <Stat label="Upcoming" value={data.counts.upcoming} onClick={() => onSelectView("upcoming")} />
       </div>
+
+      {data.weeklyReview && !data.weeklyReview.readAt && (
+        <Link
+          href="/insights"
+          className="flex items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm hover:border-indigo-300"
+        >
+          <span className="min-w-0">
+            <span className="font-semibold text-indigo-900">Your weekly review is ready.</span>{" "}
+            <span className="text-indigo-900">{data.weeklyReview.summary ?? data.weeklyReview.notice}</span>
+          </span>
+          <span className="shrink-0 font-medium text-indigo-700">Read it</span>
+        </Link>
+      )}
 
       <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
         <div className="rounded-xl border border-slate-200 bg-white p-4">

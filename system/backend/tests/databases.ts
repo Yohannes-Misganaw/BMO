@@ -9,5 +9,7 @@ export function baseDatabaseUrl(): string {
 export function workerDatabaseUrl(baseUrl: string, poolId: string): string {
   const url = new URL(baseUrl);
   url.pathname = `${url.pathname}_w${poolId}`;
+  const options = url.searchParams.get("options");
+  url.searchParams.set("options", [options, "-c synchronous_commit=off"].filter(Boolean).join(" "));
   return url.toString();
 }

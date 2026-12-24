@@ -8,11 +8,16 @@ import { workerDatabaseUrl } from "./databases.js";
 import {
   type AiClient,
   AiUnavailableError,
+  type EvaluateRequest,
+  type Evaluation,
   type ParsedTask,
+  type PriorityBatchRequest,
   type Recommendation,
   type RecommendRequest,
   type ReminderPlan,
   type ReminderPlanRequest,
+  type WeeklyAdvice,
+  type WeeklyReviewRequest,
 } from "../src/modules/ai/client.js";
 import type { Mail, Mailer } from "../src/modules/mail/mailer.js";
 
@@ -33,6 +38,9 @@ export class FakeAiClient implements AiClient {
   recommendCalls = 0;
   reminderMode: "one-hour-before" | "down" = "one-hour-before";
   reminderCalls: ReminderPlanRequest[] = [];
+  evaluateCalls: EvaluateRequest[] = [];
+  batchCalls: PriorityBatchRequest[] = [];
+  weeklyCalls: WeeklyReviewRequest[] = [];
   duringReminderPlan: (() => Promise<void>) | null = null;
 
   async parse(): Promise<ParsedTask> {
@@ -52,6 +60,24 @@ export class FakeAiClient implements AiClient {
     const items = [...input.tasks].reverse().map((t) => ({ id: t.id, rationale: `Because ${t.title}.` }));
     if (this.recommendMode === "unknown-id") items[0] = { id: "not-a-task", rationale: "?" };
     return { items, source: "openai" };
+  }
+
+  async evaluate(input: EvaluateRequest): Promise<Evaluation> {
+    this.evaluateCalls.push(input);
+    if (!this.available) throw new AiUnavailableError("down");
+    return { category: "Academic", importance: 5, source: "openai" };
+  }
+
+  async scorePriorities(input: PriorityBatchRequest): Promise<Map<string, number>> {
+    this.batchCalls.push(input);
+    if (!this.available) throw new AiUnavailableError("down");
+    return new Map(input.items.map((item) => [item.id, 91]));
+  }
+
+  async weeklyReview(input: WeeklyReviewRequest): Promise<WeeklyAdvice> {
+    this.weeklyCalls.push(input);
+    if (!this.available) throw new AiUnavailableError("down");
+    return { summary: "A steady week.", suggestions: ["Start early."], source: "openai" };
   }
 
   async planReminders(input: ReminderPlanRequest): Promise<ReminderPlan> {
@@ -87,7 +113,7 @@ export async function setup(): Promise<TestContext> {
 }
 
 export async function resetDb(db: Db): Promise<void> {
-  await db.query("TRUNCATE users CASCADE");
+  await db.query("DELETE FROM users");
 }
 
 let counter = 0;

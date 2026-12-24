@@ -9,16 +9,24 @@ from .llm import OpenAIAssistant
 from .priority import priority_score
 from .recommend import recommend_with_rules
 from .reminders import reminders_with_rules
-from .rules import parse_with_rules
+from .review import weekly_review_with_rules
+from .rules import evaluate_with_rules, parse_with_rules
 from .schemas import (
+    EvaluateRequest,
+    EvaluateResponse,
     ParsedTask,
     ParseRequest,
+    PriorityBatchRequest,
+    PriorityBatchResponse,
     PriorityRequest,
     PriorityResponse,
+    PriorityScore,
     RecommendRequest,
     RecommendResponse,
     ReminderRequest,
     ReminderResponse,
+    WeeklyReviewRequest,
+    WeeklyReviewResponse,
 )
 
 logger = logging.getLogger("taps.ai")
@@ -103,3 +111,48 @@ def priority(request: PriorityRequest) -> PriorityResponse:
             request.category_completion_rate,
         )
     )
+
+
+@app.post("/v1/priority/batch", response_model=PriorityBatchResponse, dependencies=[Depends(require_internal_token)])
+def priority_batch(request: PriorityBatchRequest) -> PriorityBatchResponse:
+    return PriorityBatchResponse(
+        scores=[
+            PriorityScore(
+                id=item.id,
+                score=priority_score(
+                    item.importance,
+                    item.due_at,
+                    item.estimated_minutes,
+                    request.now,
+                    item.category_completion_rate,
+                ),
+            )
+            for item in request.items
+        ]
+    )
+
+
+@app.post("/v1/evaluate", response_model=EvaluateResponse, dependencies=[Depends(require_internal_token)])
+async def evaluate(
+    request: EvaluateRequest,
+    llm: Annotated[OpenAIAssistant | None, Depends(get_llm)],
+) -> EvaluateResponse:
+    if llm is not None:
+        try:
+            return await llm.evaluate(request)
+        except Exception:
+            logger.exception("LLM evaluation failed; using rules")
+    return evaluate_with_rules(request)
+
+
+@app.post("/v1/weekly-review", response_model=WeeklyReviewResponse, dependencies=[Depends(require_internal_token)])
+async def weekly_review(
+    request: WeeklyReviewRequest,
+    llm: Annotated[OpenAIAssistant | None, Depends(get_llm)],
+) -> WeeklyReviewResponse:
+    if llm is not None:
+        try:
+            return await llm.weekly_review(request)
+        except Exception:
+            logger.exception("LLM weekly review failed; using rules")
+    return weekly_review_with_rules(request)

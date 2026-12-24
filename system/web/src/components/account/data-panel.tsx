@@ -63,7 +63,7 @@ export function DataPanel() {
     run(async () => {
       setUpload(null);
       const format = file.name.toLowerCase().endsWith(".csv") ? "csv" : "json";
-      const tooLarge = "This file is too large. Split it into files smaller than 15 MB.";
+      const tooLarge = "This file is too large to import. Split it into smaller files.";
       if (file.size > MAX_REQUEST_BYTES) throw new Error(tooLarge);
       const content = await file.text();
       const body = JSON.stringify({ format, content });

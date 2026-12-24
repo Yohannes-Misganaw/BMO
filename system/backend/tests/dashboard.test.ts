@@ -148,7 +148,7 @@ describe("daily recommendation", () => {
   });
 
   it("does not exceed the quota under concurrent requests", async () => {
-    const quota = new AiQuota(ctx.db, { parse: 3, recommend: 3, reminders: 3 });
+    const quota = new AiQuota(ctx.db, { parse: 3, recommend: 3, weekly: 1, reminders: 3 });
     await Promise.all(Array.from({ length: 10 }, () => ctx.db.query("SELECT pg_sleep(0.05)")));
     const results = await Promise.all(Array.from({ length: 20 }, () => quota.consume(userId, "UTC", "recommend")));
     expect(results.filter(Boolean)).toHaveLength(3);

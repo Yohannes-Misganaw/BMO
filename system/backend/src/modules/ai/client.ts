@@ -64,11 +64,64 @@ const reminderPlanSchema = z.object({
 
 export type ReminderPlan = z.infer<typeof reminderPlanSchema>;
 
+export type EvaluateRequest = {
+  title: string;
+  description: string | null;
+  dueAt: string | null;
+  now: string;
+  timezone: string;
+  categories: string[];
+};
+
+const evaluationSchema = z.object({
+  category: z.string(),
+  importance: z.number().int().min(1).max(5),
+  source: z.enum(["openai", "rules"]),
+});
+
+export type Evaluation = z.infer<typeof evaluationSchema>;
+
+export type PriorityBatchRequest = {
+  now: string;
+  items: {
+    id: string;
+    importance: number;
+    dueAt: string | null;
+    estimatedMinutes: number | null;
+    categoryCompletionRate: number | null;
+  }[];
+};
+
+const priorityBatchSchema = z.object({ scores: z.array(z.object({ id: z.string(), score: z.number() })) });
+
+export type ReviewTask = { title: string; dueAt: string; estimatedMinutes: number | null; importance: number };
+
+export type WeeklyReviewRequest = {
+  now: string;
+  timezone: string;
+  counts: { completed: number; deferred: number; overdue: number };
+  completed: string[];
+  deferred: string[];
+  overdue: ReviewTask[];
+  upcoming: ReviewTask[];
+};
+
+const weeklyAdviceSchema = z.object({
+  summary: z.string().min(1),
+  suggestions: z.array(z.string().min(1)).min(1),
+  source: z.enum(["openai", "rules"]),
+});
+
+export type WeeklyAdvice = z.infer<typeof weeklyAdviceSchema>;
+
 export interface AiClient {
   parse(input: ParseRequest): Promise<ParsedTask>;
   scorePriority(input: PriorityRequest): Promise<number>;
   recommend(input: RecommendRequest): Promise<Recommendation>;
   planReminders(input: ReminderPlanRequest): Promise<ReminderPlan>;
+  evaluate(input: EvaluateRequest): Promise<Evaluation>;
+  scorePriorities(input: PriorityBatchRequest): Promise<Map<string, number>>;
+  weeklyReview(input: WeeklyReviewRequest): Promise<WeeklyAdvice>;
 }
 
 export class AiUnavailableError extends Error {}
@@ -154,6 +207,64 @@ export class HttpAiClient implements AiClient {
     });
     const parsed = reminderPlanSchema.safeParse(body);
     if (!parsed.success) throw new AiUnavailableError("AI service sent a malformed reminder plan");
+    return parsed.data;
+  }
+
+  async evaluate(input: EvaluateRequest): Promise<Evaluation> {
+    const body = await this.post<unknown>("/v1/evaluate", {
+      title: input.title,
+      description: input.description,
+      due_at: input.dueAt,
+      now: input.now,
+      timezone: input.timezone,
+      categories: input.categories,
+    });
+    const parsed = evaluationSchema.safeParse(body);
+    if (!parsed.success || !input.categories.includes(parsed.data.category)) {
+      throw new AiUnavailableError("AI service sent a malformed evaluation");
+    }
+    return parsed.data;
+  }
+
+  async scorePriorities(input: PriorityBatchRequest): Promise<Map<string, number>> {
+    const body = await this.post<unknown>("/v1/priority/batch", {
+      now: input.now,
+      items: input.items.map((item) => ({
+        id: item.id,
+        importance: item.importance,
+        due_at: item.dueAt,
+        estimated_minutes: item.estimatedMinutes,
+        category_completion_rate: item.categoryCompletionRate,
+      })),
+    });
+    const parsed = priorityBatchSchema.safeParse(body);
+    const scores = new Map(parsed.data?.scores.map((s) => [s.id, s.score]));
+    if (input.items.some((item) => !scores.has(item.id))) {
+      throw new AiUnavailableError("AI service did not score every task");
+    }
+    return scores;
+  }
+
+  async weeklyReview(input: WeeklyReviewRequest): Promise<WeeklyAdvice> {
+    const toWire = (task: ReviewTask) => ({
+      title: task.title,
+      due_at: task.dueAt,
+      estimated_minutes: task.estimatedMinutes,
+      importance: task.importance,
+    });
+    const body = await this.post<unknown>("/v1/weekly-review", {
+      now: input.now,
+      timezone: input.timezone,
+      completed_count: input.counts.completed,
+      deferred_count: input.counts.deferred,
+      overdue_count: input.counts.overdue,
+      completed: input.completed,
+      deferred: input.deferred,
+      overdue: input.overdue.map(toWire),
+      upcoming: input.upcoming.map(toWire),
+    });
+    const parsed = weeklyAdviceSchema.safeParse(body);
+    if (!parsed.success) throw new AiUnavailableError("AI service sent a malformed weekly review");
     return parsed.data;
   }
 
