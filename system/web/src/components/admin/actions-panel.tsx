@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Panel } from "@/components/ui";
+import { cardClass, Panel } from "@/components/ui";
 import { type AdminAction, QUOTA_LABELS, type QuotaGroup, useAdminData } from "@/lib/admin";
 import { formatDue } from "@/lib/format";
 import { LoadState, Pager } from "./admin-page";
@@ -19,16 +19,16 @@ function sentence({ action, targetUsername, details }: AdminAction): string {
 
 export function ActionList({ actions }: { actions: AdminAction[] }) {
   return (
-    <ul className="divide-y divide-slate-100">
+    <ul className="space-y-2.5">
       {actions.map((a) => (
-        <li key={a.id} className="py-2.5 text-sm">
+        <li key={a.id} className={cardClass}>
           <div className="flex flex-wrap justify-between gap-x-4">
-            <span className="text-slate-900">{sentence(a)}</span>
-            <span className="text-xs text-slate-600">
-              {a.admin}, {formatDue(a.createdAt)}
+            <span className="min-w-0 font-semibold break-words">{sentence(a)}</span>
+            <span className="min-w-0 text-sm break-words text-ink-2">
+              {a.admin}, <span className="font-mono text-xs">{formatDue(a.createdAt)}</span>
             </span>
           </div>
-          {a.reason && <p className="break-words text-slate-600">Reason: {a.reason}</p>}
+          {a.reason && <p className="mt-1 text-sm break-words text-ink-2">Reason: {a.reason}</p>}
         </li>
       ))}
     </ul>
@@ -41,9 +41,9 @@ export function ActionsPanel() {
     `/actions?limit=${PAGE}&offset=${offset}`,
   );
   return (
-    <Panel title="Administrative actions" description="Every suspension and quota change, newest first.">
+    <Panel title="Administrative actions" description="Every suspension and quota change, newest first">
       <LoadState error={error} loading={!data} />
-      {data?.actions.length === 0 && <p className="text-sm text-slate-600">Nothing has been changed yet.</p>}
+      {data?.actions.length === 0 && <p className="text-ink-2">Nothing has been changed yet.</p>}
       {data && <ActionList actions={data.actions} />}
       {data && <Pager offset={offset} limit={PAGE} hasMore={data.hasMore} onChange={setOffset} />}
     </Panel>

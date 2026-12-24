@@ -98,6 +98,7 @@ describe("working without a connection", () => {
     await store.edit(rename("Second"));
     await vi.waitFor(() => expect(store.getSnapshot()).toMatchObject({ online: false, pending: 2 }));
     expect(titles(store)).toEqual(["Second"]);
+    expect([...store.getSnapshot().waiting]).toEqual(["t"]);
     store.close();
 
     const reopened = await openStore();
@@ -106,7 +107,7 @@ describe("working without a connection", () => {
     server.failure = "none";
     await reopened.sync();
     await reopened.sync();
-    expect(reopened.getSnapshot()).toMatchObject({ online: true, pending: 0 });
+    expect(reopened.getSnapshot()).toMatchObject({ online: true, pending: 0, waiting: new Set() });
     expect(server.received.map((c) => c.fields!.title)).toEqual(["First", "Second"]);
     expect(server.requests.every((r) => r.clientId === server.requests[0]!.clientId)).toBe(true);
   });

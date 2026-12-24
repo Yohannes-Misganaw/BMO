@@ -1,119 +1,115 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Panel, Tile } from "@/components/ui";
-import { cachedApi } from "@/lib/cached";
+import { CircleCheckBig, Hourglass, Repeat } from "lucide-react";
+import { Meter, Panel, Tile } from "@/components/ui";
 import { formatDue, formatLead } from "@/lib/format";
 import type { Stats, StatsPeriod } from "@/lib/types";
 import { DailyBars } from "./daily-bars";
 
-const PERIODS: { id: StatsPeriod; label: string }[] = [
-  { id: "week", label: "Last 7 days" },
-  { id: "month", label: "Last 30 days" },
-];
+export const PERIOD_DAYS: Record<StatsPeriod, number> = { week: 7, month: 30 };
+const TICKS = 28;
 
-function comparison(stats: Stats): string {
-  const change = stats.totals.completed - stats.totals.previousCompleted;
-  const before = stats.period === "week" ? "the 7 days before" : "the 30 days before";
+function comparison({ period, totals }: Stats): string {
+  const change = totals.completed - totals.previousCompleted;
+  const before = `the ${PERIOD_DAYS[period]} days before`;
   if (change === 0) return `Same as ${before}`;
   return `${Math.abs(change)} ${change > 0 ? "more" : "fewer"} than ${before}`;
 }
 
-export function StatsPanel() {
-  const [period, setPeriod] = useState<StatsPeriod>("week");
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [savedAt, setSavedAt] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    cachedApi<{ stats: Stats }>(`/api/insights/stats?period=${period}`)
-      .then((res) => {
-        if (!active) return;
-        setStats(res.data.stats);
-        setSavedAt(res.savedAt);
-        setError(null);
-      })
-      .catch((err: Error) => {
-        if (!active) return;
-        setStats(null);
-        setError(err.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [period]);
-
+function CompletedShare({ stats }: { stats: Stats }) {
+  const { completed, previousCompleted } = stats.totals;
+  const max = Math.max(1, completed, previousCompleted);
+  const width = (count: number) => Math.max(4, (count / max) * 200);
   return (
-    <Panel title="Your progress">
-      <div role="group" aria-label="Period" className="mb-4 flex w-fit gap-1 rounded-xl bg-slate-200/60 p-1">
-        {PERIODS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            aria-pressed={period === p.id}
-            onClick={() => setPeriod(p.id)}
-            className={`rounded-lg px-3 py-1 text-sm font-medium ${
-              period === p.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-      {error && (
-        <p role="alert" className="mb-3 text-sm text-rose-700">
-          {error}
+    <svg viewBox="0 0 200 50" role="img" aria-label={`${completed} in this period, ${previousCompleted} in the one before`}>
+      <rect y="4" width={width(previousCompleted)} height="18" rx="7" className="fill-white/45" />
+      <rect y="30" width={width(completed)} height="18" rx="7" className="fill-white" />
+    </svg>
+  );
+}
+
+function DeferredShare({ stats }: { stats: Stats }) {
+  const { completed, deferred } = stats.totals;
+  const total = completed + deferred;
+  const lit = total === 0 ? 0 : total <= TICKS ? deferred : Math.max(deferred ? 1 : 0, Math.round((deferred / total) * TICKS));
+  return (
+    <svg viewBox="0 0 200 50" role="img" aria-label={`${deferred} deferred next to ${completed} completed`} strokeWidth="4" strokeLinecap="round">
+      {Array.from({ length: Math.min(TICKS, total) }, (_, index) => (
+        <path key={index} d={`M${4 + index * 7.1} 48V10`} className={index < lit ? "stroke-white" : "stroke-white/35"} />
+      ))}
+    </svg>
+  );
+}
+
+function LeadLine() {
+  return (
+    <svg viewBox="0 0 200 50" aria-hidden strokeLinecap="round">
+      <path d="M12 36H188" strokeWidth="8" className="stroke-white" />
+      <circle cx="12" cy="36" r="9" className="fill-white" />
+      <circle cx="188" cy="36" r="9" className="fill-white" />
+      <g className="fill-white text-[12px] font-semibold max-xl:hidden">
+        <text x="3" y="16">
+          Added
+        </text>
+        <text x="197" y="16" textAnchor="end">
+          Finished
+        </text>
+      </g>
+    </svg>
+  );
+}
+
+export function StatsPanels({ stats, savedAt, stale }: { stats: Stats; savedAt: string | null; stale: boolean }) {
+  const { totals } = stats;
+  return (
+    <div className={`flex min-w-0 flex-col gap-5 ${stale ? "opacity-60" : ""}`} aria-busy={stale}>
+      {savedAt && <p className="rounded-md bg-amber-soft px-5 py-3.5">You are offline. These numbers are from {formatDue(savedAt)}.</p>}
+      {!stats.enoughHistory && (
+        <p className="rounded-md bg-mist px-5 py-3.5">
+          You have less than a week of history. These numbers get more useful as you keep using TaPS.
         </p>
       )}
-      {!stats && !error && <p className="text-sm text-slate-500">Loading statistics…</p>}
-      {stats && (
-        <div className={`space-y-6 ${stats.period === period ? "" : "opacity-60"}`}>
-          {savedAt && <p className="text-sm text-amber-800">Offline. These numbers are from {formatDue(savedAt)}.</p>}
-          {!stats.enoughHistory && (
-            <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">
-              You have less than a week of history. These numbers get more useful as you keep using TaPS.
-            </p>
+      <div className="grid gap-5 sm:grid-cols-3">
+        <Tile tone="emerald" icon={CircleCheckBig} label="Completed" value={totals.completed} detail={comparison(stats)}>
+          <CompletedShare stats={stats} />
+        </Tile>
+        <Tile tone="magenta" icon={Repeat} label="Deferred" value={totals.deferred} detail="Moved to a later date">
+          <DeferredShare stats={stats} />
+        </Tile>
+        <Tile tone="cobalt" icon={Hourglass} label="Average lead time" value={formatLead(totals.averageLeadHours)} detail="From adding to finishing">
+          <LeadLine />
+        </Tile>
+      </div>
+      <div className="grid flex-1 gap-5 md:grid-cols-[5fr_3fr]">
+        <Panel title="Completed per day" description={`The last ${PERIOD_DAYS[stats.period]} days`}>
+          <DailyBars
+            days={stats.days.map((d) => ({ date: d.date, count: d.completed }))}
+            label="Completed tasks per day"
+            column="Completed"
+            noun="task"
+          />
+        </Panel>
+        <Panel title="Completion rate" description="Finished out of finished or due">
+          {stats.categories.length === 0 ? (
+            <p className="text-ink-2">Nothing was finished or due in this period.</p>
+          ) : (
+            <ul className="space-y-5">
+              {stats.categories.map((c) => (
+                <li key={c.id}>
+                  <p className="mb-2 flex justify-between gap-3 font-semibold">
+                    <span className="min-w-0 truncate">{c.name}</span>
+                    <span className="shrink-0 font-mono font-normal">{Math.round(c.rate * 100)}%</span>
+                  </p>
+                  <Meter ratio={c.rate} />
+                  <p className="mt-1.5 text-sm text-ink-2">
+                    {c.completed} of {c.total}
+                  </p>
+                </li>
+              ))}
+            </ul>
           )}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Tile label="Completed" value={stats.totals.completed} detail={comparison(stats)} />
-            <Tile label="Deferred" value={stats.totals.deferred} detail="Moved to a later date" />
-            <Tile label="Average lead time" value={formatLead(stats.totals.averageLeadHours)} detail="From creation to completion" />
-          </div>
-          <div>
-            <h3 className="mb-3 text-sm font-medium text-slate-900">Completed per day</h3>
-            <DailyBars
-              days={stats.days.map((d) => ({ date: d.date, count: d.completed }))}
-              label="Completed tasks per day"
-              column="Completed"
-              noun="task"
-            />
-          </div>
-          <div>
-            <h3 className="text-sm font-medium text-slate-900">Completion rate by category</h3>
-            <p className="text-xs text-slate-500">Finished tasks out of those finished or due in this period</p>
-            {stats.categories.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">Nothing was finished or due in this period.</p>
-            ) : (
-              <ul className="mt-3 space-y-3">
-                {stats.categories.map((c) => (
-                  <li key={c.id}>
-                    <div className="flex justify-between gap-3 text-sm text-slate-700">
-                      <span className="min-w-0 truncate">{c.name}</span>
-                      <span className="shrink-0 tabular-nums">
-                        {Math.round(c.rate * 100)}% ({c.completed} of {c.total})
-                      </span>
-                    </div>
-                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-indigo-100" aria-hidden>
-                      <div className="h-full rounded-full bg-indigo-600" style={{ width: `${c.rate * 100}%` }} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-      )}
-    </Panel>
+        </Panel>
+      </div>
+    </div>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
+import { Bell } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { formatDue } from "@/lib/format";
+import { formatShortDue } from "@/lib/format";
 import type { ScheduledReminder } from "@/lib/types";
 
 const REFRESH_MS = 30_000;
@@ -34,24 +35,34 @@ export function TaskReminders({ taskId, dueAt, planKey }: { taskId: string; dueA
   }, [taskId, dueAt, planKey]);
 
   if (!dueAt) return null;
-  if (failed) return <p className="text-xs text-slate-500">Couldn’t load reminders.</p>;
+  if (failed) return <p className="text-sm text-ink-2">Couldn’t load reminders.</p>;
   if (!reminders) return null;
-  if (reminders.length === 0 && overdue) {
-    return <p className="text-xs text-slate-500">The deadline has passed, so no more reminders are planned.</p>;
-  }
   if (reminders.length === 0) {
     return (
-      <p className="text-xs text-slate-500">
-        No reminders scheduled yet. They are planned within two weeks of the deadline.
+      <p className="text-sm text-ink-2">
+        {overdue
+          ? "The deadline has passed, so no more reminders are planned."
+          : "No reminders scheduled yet. They are planned within two weeks of the deadline."}
       </p>
     );
   }
+  const [next, ...later] = reminders;
   return (
-    <p className="text-xs text-slate-500">
-      Reminders:{" "}
-      {reminders
-        .map((r) => `${formatDue(r.scheduledAt)}${r.status === "snoozed" ? " (snoozed)" : ""}`)
-        .join(" · ")}
-    </p>
+    <div className="flex gap-3 rounded-md bg-mist p-4 text-sm">
+      <Bell size={18} aria-hidden className="mt-0.5 shrink-0 text-cobalt-deep" />
+      <div className="min-w-0">
+        <p className="font-semibold text-cobalt-deep">
+          Next reminder, {formatShortDue(next!.scheduledAt)}
+          {next!.status === "snoozed" && " (snoozed)"}
+        </p>
+        {next!.message && <p className="break-words">{next!.message}</p>}
+        {later.length > 0 && (
+          <p className="mt-1">
+            Then{" "}
+            {later.map((r) => `${formatShortDue(r.scheduledAt)}${r.status === "snoozed" ? " (snoozed)" : ""}`).join(", ")}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }

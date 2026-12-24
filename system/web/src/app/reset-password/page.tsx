@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthCard, Field, FormError, SubmitButton } from "@/components/auth-card";
+import { linkClass } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { setFlash } from "@/lib/flash";
@@ -48,7 +49,7 @@ export default function ResetPasswordPage() {
 
   return (
     <AuthCard
-      title="Choose a new password"
+      title="Set a new password"
       subtitle="You will be signed out on every device."
       footer={{ text: "Remembered it?", href: "/login", link: "Sign in" }}
     >
@@ -59,6 +60,7 @@ export default function ResetPasswordPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="new-password"
+          note="At least 8 characters, with a letter and a digit"
           minLength={8}
           required
         />
@@ -71,10 +73,9 @@ export default function ResetPasswordPage() {
           minLength={8}
           required
         />
-        <p className="text-xs text-slate-500">At least 8 characters, with a letter and a digit.</p>
         <FormError message={error} />
         {linkInvalid && (
-          <Link href="/forgot-password" className="block text-sm font-medium text-indigo-600 hover:text-indigo-500">
+          <Link href="/forgot-password" className={`block text-sm ${linkClass}`}>
             Request a new link
           </Link>
         )}

@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 
-const HEIGHT = 140;
+const HEIGHT = 190;
+const LABEL_SPACE = 24;
 const shortDay = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
 const fullDay = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const monthDay = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 
 const asDate = (day: string) => new Date(`${day}T00:00:00Z`);
+
 export function DailyBars({
   days,
   label,
@@ -21,67 +23,69 @@ export function DailyBars({
 }) {
   const [active, setActive] = useState<number | null>(null);
   const max = Math.max(1, ...days.map((d) => d.count));
-  const compact = days.length > 7;
+  const peak = days.findIndex((d) => d.count === max);
+  const sparse = days.length > 7;
   const shown = active === null ? null : days[active];
 
   return (
     <figure>
       <div className="relative" onPointerLeave={() => setActive(null)}>
-        <div className="flex border-b border-slate-300" style={{ height: HEIGHT }} role="img" aria-label={label}>
-          {days.map((day, index) => (
-            <div
-              key={day.date}
-              className="flex h-full flex-1 flex-col items-center justify-end px-px"
-              onPointerEnter={() => setActive(index)}
-            >
-              {day.count === max && index === days.findIndex((d) => d.count === max) && active === null && (
-                <span className="mb-1 text-xs text-slate-600">{day.count}</span>
-              )}
+        <div className="flex border-b border-control" style={{ height: HEIGHT }} role="img" aria-label={label}>
+          {days.map((day, index) => {
+            const tone = index === days.length - 1 ? "bg-ink" : "bg-cobalt";
+            return (
               <div
-                className={`w-full max-w-6 rounded-t bg-indigo-600 ${active !== null && active !== index ? "opacity-40" : ""}`}
-                style={{ height: (day.count / max) * (HEIGHT - 24) }}
-              />
-            </div>
-          ))}
+                key={day.date}
+                className="flex h-full min-w-0 flex-1 flex-col items-center justify-end px-0.5"
+                onPointerEnter={() => setActive(index)}
+              >
+                {index === peak && active === null && <span className="mb-1 font-mono text-xs text-ink-2">{day.count}</span>}
+                <div
+                  className={`w-full max-w-9 rounded-t-[8px] ${tone} ${active !== null && active !== index ? "opacity-40" : ""}`}
+                  style={{ height: (day.count / max) * (HEIGHT - LABEL_SPACE) }}
+                />
+              </div>
+            );
+          })}
         </div>
         {shown && active !== null && (
           <p
-            className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-xs text-white"
+            className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 rounded-full bg-ink px-3 py-1 text-xs font-semibold whitespace-nowrap text-white"
             style={{ left: `clamp(4rem, ${((active + 0.5) / days.length) * 100}%, calc(100% - 4rem))` }}
           >
             {fullDay.format(asDate(shown.date))}: {`${shown.count} ${shown.count === 1 ? noun : `${noun}s`}`}
           </p>
         )}
-        <div className="flex text-xs text-slate-500" aria-hidden>
+        <div className="flex font-mono text-xs text-ink-2" aria-hidden>
           {days.map((day, index) => (
-            <span key={day.date} className="flex-1 pt-1.5 text-center">
-              {compact ? (
-                index % 7 === 1 && <span className="inline-block w-0 -translate-x-4 whitespace-nowrap">{monthDay.format(asDate(day.date))}</span>
-              ) : (
-                shortDay.format(asDate(day.date))
-              )}
+            <span key={day.date} className="min-w-0 flex-1 pt-1.5 text-center">
+              {sparse
+                ? index % 7 === 1 && <span className="inline-block w-0 -translate-x-4 whitespace-nowrap">{monthDay.format(asDate(day.date))}</span>
+                : shortDay.format(asDate(day.date))}
             </span>
           ))}
         </div>
       </div>
-      <details className="mt-3 text-xs text-slate-600">
-        <summary className="cursor-pointer">Show as a table</summary>
-        <table className="mt-2 w-full max-w-xs text-left">
-          <thead>
-            <tr>
-              <th className="py-0.5 font-medium">Day</th>
-              <th className="py-0.5 text-right font-medium">{column}</th>
-            </tr>
-          </thead>
-          <tbody className="tabular-nums">
-            {days.map((day) => (
-              <tr key={day.date} className="border-t border-slate-100">
-                <td className="py-0.5">{fullDay.format(asDate(day.date))}</td>
-                <td className="py-0.5 text-right">{day.count}</td>
+      <details className="mt-3 text-sm">
+        <summary className="w-fit rounded-full px-1 font-semibold">Show as a table</summary>
+        <div className="mt-2 max-h-72 overflow-y-auto rounded-md bg-surface px-4 py-2" tabIndex={0} role="region" aria-label={`${label}, table`}>
+          <table className="w-full text-left">
+            <thead className="text-ink-2">
+              <tr>
+                <th className="py-1 font-semibold">Day</th>
+                <th className="py-1 text-right font-semibold">{column}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {days.map((day) => (
+                <tr key={day.date} className="border-t border-line">
+                  <td className="py-1">{fullDay.format(asDate(day.date))}</td>
+                  <td className="py-1 text-right font-mono">{day.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </figure>
   );

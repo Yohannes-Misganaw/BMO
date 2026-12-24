@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthCard, Field, FormError, SubmitButton } from "@/components/auth-card";
+import { linkClass } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { takeFlash } from "@/lib/flash";
 import { formatDate } from "@/lib/format";
@@ -47,12 +48,13 @@ export default function LoginPage() {
 
   return (
     <AuthCard
-      title="Welcome back"
-      subtitle="Sign in to see what matters today."
+      title="Sign in"
+      subtitle="Your tasks are where you left them."
+      art="sea"
       footer={{ text: "New here?", href: "/register", link: "Create an account" }}
     >
       {notice && (
-        <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <p role="status" className="mb-4 rounded-md bg-mint px-4 py-3 text-emerald-deep">
           {notice}
         </p>
       )}
@@ -80,7 +82,7 @@ export default function LoginPage() {
         />
         <FormError message={error} />
         {deletionDate && (
-          <div role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <div role="alert" className="rounded-md bg-amber-soft px-4 py-3 text-amber-deep">
             <p>This account will be deleted on {formatDate(deletionDate)}.</p>
             <button
               type="button"
@@ -92,10 +94,10 @@ export default function LoginPage() {
             </button>
           </div>
         )}
-        <SubmitButton busy={busy}>Sign in</SubmitButton>
-        <Link href="/forgot-password" className="block text-center text-sm text-slate-600 hover:text-slate-900">
+        <Link href="/forgot-password" className={`inline-block text-sm ${linkClass}`}>
           Forgot your password?
         </Link>
+        <SubmitButton busy={busy}>Sign in</SubmitButton>
       </form>
     </AuthCard>
   );

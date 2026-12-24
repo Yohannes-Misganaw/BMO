@@ -32,9 +32,10 @@ export default function RegisterPage() {
 
   return (
     <AuthCard
-      title="Create your account"
+      title="Create an account"
       subtitle="Type tasks the way you think. TaPS handles the rest."
-      footer={{ text: "Already have an account?", href: "/login", link: "Sign in" }}
+      art="dusk"
+      footer={{ text: "Already have one?", href: "/login", link: "Sign in" }}
     >
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Name (optional)" value={form.displayName} onChange={update("displayName")} autoComplete="name" />
@@ -54,10 +55,10 @@ export default function RegisterPage() {
           value={form.password}
           onChange={update("password")}
           autoComplete="new-password"
+          note="At least 8 characters, with a letter and a digit"
           minLength={8}
           required
         />
-        <p className="text-xs text-slate-500">At least 8 characters, with a letter and a digit.</p>
         <FormError message={error} />
         <SubmitButton busy={busy}>Create account</SubmitButton>
       </form>

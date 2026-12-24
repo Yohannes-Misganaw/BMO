@@ -1,6 +1,7 @@
 "use client";
 
-import { inputClass, secondaryButton } from "@/components/ui";
+import { useState } from "react";
+import { LabeledInput, smallGhostButton } from "@/components/ui";
 import { type Filters, NO_FILTERS, type PriorityLevel, type SortKey } from "@/lib/local/views";
 import type { Category } from "@/lib/types";
 
@@ -16,10 +17,14 @@ const SORTS: { value: string; label: string; sort: SortKey | ""; descending: boo
   { value: "title-desc", label: "Title Z to A", sort: "title", descending: true },
 ];
 
-function Labeled({ label, children }: { label: string; children: React.ReactNode }) {
+const pill =
+  "flex min-h-8 min-w-0 items-center gap-1 rounded-full border border-control bg-surface pl-3.5 text-sm font-semibold focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-cobalt";
+const pillSelect = "min-h-8 min-w-0 rounded-r-full bg-transparent pr-2 outline-none";
+
+function Pill({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="block text-sm text-slate-600">
-      <span className="mb-1 block text-xs font-medium">{label}</span>
+    <label className={pill}>
+      <span className="shrink-0 text-ink-2">{label}:</span>
       {children}
     </label>
   );
@@ -38,10 +43,14 @@ export function TaskFilters({
 }) {
   const set = (change: Partial<Filters>) => onChange({ ...filters, ...change });
   const sortValue = filters.sort ? `${filters.sort}-${filters.descending ? "desc" : "asc"}` : "";
+  const [datesOpen, setDatesOpen] = useState(Boolean(filters.dueFrom || filters.dueTo));
+  const changed = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
+  const dates = [filters.dueFrom && `from ${filters.dueFrom}`, filters.dueTo && `until ${filters.dueTo}`].filter(Boolean).join(" ");
+
   return (
-    <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
-      <Labeled label="Category">
-        <select value={filters.categoryId} onChange={(e) => set({ categoryId: e.target.value })} className={inputClass}>
+    <div role="group" aria-label="Filter and sort" className="flex flex-wrap items-center gap-2">
+      <Pill label="Category">
+        <select value={filters.categoryId} onChange={(e) => set({ categoryId: e.target.value })} className={pillSelect}>
           <option value="">Any</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
@@ -49,9 +58,9 @@ export function TaskFilters({
             </option>
           ))}
         </select>
-      </Labeled>
-      <Labeled label="Tag">
-        <select value={filters.tag} onChange={(e) => set({ tag: e.target.value })} className={`${inputClass} max-w-40`}>
+      </Pill>
+      <Pill label="Tag">
+        <select value={filters.tag} onChange={(e) => set({ tag: e.target.value })} className={`${pillSelect} max-w-40`}>
           <option value="">Any</option>
           {tags.map((tag) => (
             <option key={tag} value={tag}>
@@ -59,45 +68,30 @@ export function TaskFilters({
             </option>
           ))}
         </select>
-      </Labeled>
-      <Labeled label="Priority">
+      </Pill>
+      <Pill label="Priority">
         <select
           value={filters.priority}
           onChange={(e) => set({ priority: e.target.value as PriorityLevel | "" })}
-          className={inputClass}
+          className={pillSelect}
         >
           <option value="">Any</option>
           <option value="high">High</option>
           <option value="medium">Medium</option>
           <option value="low">Low</option>
         </select>
-      </Labeled>
-      <Labeled label="Due from">
-        <input
-          type="date"
-          value={filters.dueFrom}
-          max={filters.dueTo || undefined}
-          onChange={(e) => set({ dueFrom: e.target.value })}
-          className={inputClass}
-        />
-      </Labeled>
-      <Labeled label="Due until">
-        <input
-          type="date"
-          value={filters.dueTo}
-          min={filters.dueFrom || undefined}
-          onChange={(e) => set({ dueTo: e.target.value })}
-          className={inputClass}
-        />
-      </Labeled>
-      <Labeled label="Sort by">
+      </Pill>
+      <button type="button" aria-expanded={datesOpen} onClick={() => setDatesOpen((v) => !v)} className={`${pill} pr-3.5`}>
+        <span className="text-ink-2">Due:</span> {dates || "Any day"}
+      </button>
+      <Pill label="Sort">
         <select
           value={sortValue}
           onChange={(e) => {
             const { sort, descending } = SORTS.find((s) => s.value === e.target.value)!;
             set({ sort, descending });
           }}
-          className={inputClass}
+          className={pillSelect}
         >
           {SORTS.map((s) => (
             <option key={s.value} value={s.value}>
@@ -105,10 +99,37 @@ export function TaskFilters({
             </option>
           ))}
         </select>
-      </Labeled>
-      <button type="button" onClick={() => onChange(NO_FILTERS)} className={secondaryButton}>
-        Clear
-      </button>
+      </Pill>
+      {changed && (
+        <button
+          type="button"
+          onClick={() => {
+            onChange(NO_FILTERS);
+            setDatesOpen(false);
+          }}
+          className={smallGhostButton}
+        >
+          Clear
+        </button>
+      )}
+      {datesOpen && (
+        <div className="flex w-full flex-wrap gap-3">
+          <LabeledInput
+            label="Due from"
+            type="date"
+            value={filters.dueFrom}
+            max={filters.dueTo || undefined}
+            onChange={(e) => set({ dueFrom: e.target.value })}
+          />
+          <LabeledInput
+            label="Due until"
+            type="date"
+            value={filters.dueTo}
+            min={filters.dueFrom || undefined}
+            onChange={(e) => set({ dueTo: e.target.value })}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -110,10 +110,41 @@ export function selectTasks(
   return chosen.sort((a, b) => primary(a, b) || newestFirst(a, b));
 }
 
+export type TaskGroup = { key: string; label: string; late: boolean; tasks: Task[] };
+
+export function groupTasks(
+  tasks: Task[],
+  { view, timezone, now }: { view: TaskView; timezone: string; now: number },
+): TaskGroup[] {
+  if (view === "today") {
+    const isLate = (t: Task) => time(t.dueAt)! < now;
+    return [
+      { key: "overdue", label: "Overdue", late: true, tasks: tasks.filter(isLate) },
+      { key: "today", label: "Due today", late: false, tasks: tasks.filter((t) => !isLate(t)) },
+    ].filter((group) => group.tasks.length > 0);
+  }
+  if (view !== "upcoming") return tasks.length ? [{ key: view, label: "", late: false, tasks }] : [];
+  const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "short", day: "numeric", timeZone: timezone });
+  const groups = new Map<string, TaskGroup>();
+  for (const task of [...tasks].sort(compareBy("due", false))) {
+    const label = weekday.format(new Date(task.dueAt!));
+    const group = groups.get(label);
+    if (group) group.tasks.push(task);
+    else groups.set(label, { key: label, label, late: false, tasks: [task] });
+  }
+  return [...groups.values()];
+}
+
+export function doneSince(tasks: Iterable<Task>, since: number): Task[] {
+  return [...tasks]
+    .filter((t) => t.isCompleted && (time(t.completedAt) ?? 0) >= since)
+    .sort((a, b) => b.completedAt!.localeCompare(a.completedAt!));
+}
+
 export function countTasks(tasks: Iterable<Task>, timezone: string, now: number) {
   const today = startOfDay(now, timezone, 0);
   const days = { tomorrow: startOfDay(now, timezone, 1), nextWeek: startOfDay(now, timezone, 8) };
-  const counts = { pending: 0, completedToday: 0, overdue: 0, upcoming: 0 };
+  const counts = { pending: 0, completedToday: 0, overdue: 0, dueToday: 0, upcoming: 0 };
   for (const task of tasks) {
     if (task.isCompleted) {
       if ((time(task.completedAt) ?? 0) >= today) counts.completedToday += 1;
@@ -121,6 +152,7 @@ export function countTasks(tasks: Iterable<Task>, timezone: string, now: number)
     }
     counts.pending += 1;
     if (inView(task, "overdue", now, days)) counts.overdue += 1;
+    else if (inView(task, "today", now, days)) counts.dueToday += 1;
     if (inView(task, "upcoming", now, days)) counts.upcoming += 1;
   }
   return counts;
