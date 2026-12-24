@@ -5,6 +5,8 @@ const { BASE_URL = "https://localhost", JWT_SECRET, SECONDS = "30", POLL_SECONDS
 if (!JWT_SECRET) throw new Error("Set JWT_SECRET to the secret of the server under test");
 
 const LIMITS = { interactiveMs: 200, searchMs: 1000, syncMs: 10_000 };
+const LARGE_ACCOUNT_TASKS = 10_000;
+const REQUEST_TIMEOUT_MS = 30_000;
 const failures = [];
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -25,6 +27,7 @@ async function call(client, path, body) {
     method: body ? "POST" : "GET",
     headers: { authorization: `Bearer ${client.token}`, "content-type": "application/json" },
     body: body && JSON.stringify(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   const answer = await response.json();
   if (!response.ok) throw new Error(`${path} answered ${response.status}: ${JSON.stringify(answer).slice(0, 200)}`);
@@ -42,7 +45,7 @@ async function sync(client, changes = []) {
   return { ms, answer };
 }
 
-const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * q))];
+const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * q) - 1];
 
 function report(name, values, limitMs) {
   const p95 = quantile(values, 0.95);
@@ -73,7 +76,8 @@ async function measureLargeAccount(client) {
     ids.push(...answer.tasks.map((t) => t.id));
     more = answer.hasMore;
   }
-  console.log(`     first synchronization of ${ids.length} tasks: ${(performance.now() - started).toFixed(0)} ms`);
+  report(`first synchronization of ${ids.length} tasks`, [performance.now() - started], LIMITS.syncMs);
+  if (ids.length !== LARGE_ACCOUNT_TASKS) failures.push(`${ids.length} of ${LARGE_ACCOUNT_TASKS} tasks were synchronized`);
   started = performance.now();
   for (const batch of [ids.slice(0, 50), ids.slice(50, 100)]) {
     const at = new Date().toISOString();
@@ -104,16 +108,15 @@ async function runAtRate(perSecond, seconds, work) {
   return times;
 }
 
-const [large, ...others] = clients;
-await measureLargeAccount(large);
+await measureLargeAccount(clients[0]);
 
-console.log(`     opening ${others.length} clients`);
-await runAtRate(200, others.length / 200, (i) => sync(others[i % others.length]));
+console.log(`     opening ${clients.length} clients`);
+await runAtRate(200, clients.length / 200, (i) => sync(clients[i % clients.length]));
 
-const rate = Math.round(others.length / Number(POLL_SECONDS));
+const rate = Math.round(clients.length / Number(POLL_SECONDS));
 const times = { poll: [], create: [], today: [] };
 await runAtRate(rate, Number(SECONDS), async (i) => {
-  const client = others[(i * 7) % others.length];
+  const client = clients[(i * 7) % clients.length];
   const kind = i % 50 === 0 ? "create" : i % 50 === 1 ? "today" : "poll";
   const done =
     kind === "create"
@@ -124,7 +127,7 @@ await runAtRate(rate, Number(SECONDS), async (i) => {
   times[kind].push(done.ms);
   return done;
 });
-console.log(`     ${others.length} open clients, ${rate} requests a second for ${SECONDS} s`);
+console.log(`     ${clients.length} open clients, ${rate} requests a second for ${SECONDS} s`);
 report("check for changes", times.poll, LIMITS.interactiveMs);
 report("create a task", times.create, LIMITS.interactiveMs);
 report("open Today", times.today, LIMITS.interactiveMs);

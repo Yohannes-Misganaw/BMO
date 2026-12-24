@@ -12,13 +12,13 @@ AI_SERVICE_TOKEN=dev-ai-token uv run uvicorn app.main:app --reload --port 8100
 
 | Variable | Meaning |
 | --- | --- |
-| `AI_SERVICE_TOKEN` | Required. Secret shared with the backend |
+| `AI_SERVICE_TOKEN` | Secret shared with the backend. Defaults to `dev-ai-token` for local work; always set it elsewhere |
 | `OPENAI_API_KEY` | Without it every answer comes from rules |
 | `OPENAI_MODEL` | `gpt-4o-mini` by default |
 
 ## API
 
-Every request except `GET /health` needs the `x-internal-token` header. `/docs` shows the exact shapes.
+The `/v1` endpoints need the `x-internal-token` header; `/health` and the documentation pages do not. `/docs` shows the exact shapes.
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -30,7 +30,8 @@ Every request except `GET /health` needs the `x-internal-token` header. `/docs` 
 | `POST /v1/weekly-review` | Summary and suggestions |
 
 When OpenAI fails or its answer is unusable, the service answers with rules and says so in `source`. Token use is
-reported in the `x-openai-usage` header. Usable answers are cached in memory (`app/cache.py`) for an hour.
+reported in the `x-openai-usage` header. Usable answers are cached in memory (`app/cache.py`) for up to a day: the
+last 1,000, until a restart.
 
 ## Checks
 

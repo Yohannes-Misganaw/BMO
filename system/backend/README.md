@@ -6,8 +6,9 @@ TypeScript.
 ## Setup
 
 ```bash
-docker compose up -d db      # from system/
-pnpm install
+# from system/
+docker compose up -d db
+cd backend && pnpm install
 DATABASE_URL=postgres://taps:taps_dev_password@127.0.0.1:55432/taps \
 JWT_SECRET=dev-jwt-secret-change-me-please-32chars AI_SERVICE_TOKEN=dev-ai-token pnpm dev
 ```
@@ -22,7 +23,8 @@ process should keep the jobs on.
 
 ## Structure
 
-- `src/modules/<name>/` one folder per area, with `routes.ts` for HTTP and validation and a service for the rules.
+- `src/modules/<name>/` one folder per area, most with `routes.ts` for HTTP and validation, and other files
+  for the rules.
 - `src/modules/ai/client.ts` the only caller of the AI service.
 - `src/db/` the connection pool, transactions and migrations. `src/lib/` and `src/middleware/` shared helpers.
 

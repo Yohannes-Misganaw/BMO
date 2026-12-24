@@ -38,7 +38,8 @@ cd mobile && flutter pub get && flutter run -d linux   # or windows, macos, or a
 
 Set `OPENAI_API_KEY` for the AI service to use the LLM parser. Without it, or when the OpenAI call
 fails, the service parses with deterministic rules and marks the result `"source": "rules"`.
-Usable OpenAI answers are kept in memory for up to an hour, so an identical request is not paid for twice (NFR-218).
+The AI service keeps the last 1,000 usable OpenAI answers in memory for up to a day, so repeating a request later usually
+costs nothing (NFR-218).
 
 Full containerized stack (backend + AI service + db): `docker compose --profile full up --build`.
 
@@ -57,7 +58,8 @@ docker compose -f docker-compose.prod.yml up -d --build
   HTTP are refused with 403. `DOMAIN=localhost` works for a trial, with a certificate your browser does not trust.
 - **Services:** `proxy`, `web`, `backend` (`BACKEND_COPIES`, 2 by default), `worker`, `ai-service` and `db`. The worker is
   the backend image with the scheduled jobs on; run exactly one. The copies have `BACKGROUND_JOBS=off`. Each copy
-  counts failed sign-ins itself, so the proxy sends all account requests from one address to the same copy.
+  counts failed sign-ins and applies a session's synchronized changes in order itself, so the proxy sends all account
+  requests from one address, and everything else from one session, to the same copy.
 - **Secrets:** the stack does not start without `POSTGRES_PASSWORD`, `JWT_SECRET` and `AI_SERVICE_TOKEN`. Use
   `openssl rand -hex 32`, since the database password becomes part of a URL.
 - **First administrator:** `docker compose -f docker-compose.prod.yml exec worker node dist/cli/admin-role.js

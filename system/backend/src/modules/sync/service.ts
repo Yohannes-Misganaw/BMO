@@ -9,7 +9,7 @@ import { type CategoryDto, listCategories } from "../categories/routes.js";
 import { rescoreStaleTasks } from "../tasks/rescore.js";
 import { ChangedMeanwhileError, type TaskDto, type TaskService, type UpdateTaskInput } from "../tasks/service.js";
 import type { SubtaskService } from "../tasks/subtasks.js";
-import { readCursor, writeCursor } from "./cursor.js";
+import { type Cursor, readCursor, writeCursor } from "./cursor.js";
 import { type Edit, editedLater, mergeFields, type Overwritten } from "./fields.js";
 import { type Change, changeSchema, type SyncRequest } from "./schemas.js";
 
@@ -36,6 +36,7 @@ export type SyncResponse = {
   hasMore: boolean;
 };
 
+type LatestState = { xid: string; reachable: boolean; hasChanges: boolean; hasDeletions: boolean };
 type Outcome = Omit<ChangeResult, "id">;
 type ChangeOf<T extends Change["type"]> = Extract<Change, { type: T }>;
 
@@ -60,26 +61,28 @@ export class SyncService {
     if (results.some((r) => r.status === "applied")) await this.score(userId);
 
     const cursor = readCursor(request.cursor);
-    const latest = await this.latestCompleteXid(cursor.page?.next ?? cursor.since);
+    const latest = await this.latestState(userId, cursor);
     const reset = !latest.reachable || cursor.since === null;
     const position = latest.reachable ? cursor : { since: null, page: null };
     const next = position.page?.next ?? latest.xid;
 
-    const { tasks, next: more } = await this.tasks.listChanged(userId, position.since, position.page, PAGE_SIZE);
+    const isQuiet = position.since !== null && position.page === null && !latest.hasChanges;
+    const { tasks, next: more } = isQuiet
+      ? { tasks: [], next: null }
+      : await this.tasks.listChanged(userId, position.since, position.page, PAGE_SIZE);
     const listed = new Set(tasks.map((t) => t.id));
     const touched = request.changes.map((c) => c.taskId).filter((id): id is string => typeof id === "string");
     const missing = [...new Set(touched)].filter((id) => !listed.has(id) && isUuid(id));
     const extra = await this.tasks.getMany(userId, missing);
 
-    const deleted = await this.db.query<{ task_id: string }>(
-      `SELECT task_id FROM deleted_tasks
-       WHERE user_id = $1 AND (changed_xid >= $2::text::xid8 OR task_id = ANY($3::uuid[]))`,
-      [userId, position.since ?? latest.xid, missing],
-    );
+    const deleted =
+      position.since === null || latest.hasDeletions || missing.length
+        ? await this.listDeleted(userId, position.since ?? latest.xid, missing)
+        : [];
     return {
       results,
       tasks: [...tasks, ...extra.values()],
-      deleted: deleted.rows.map((r) => r.task_id),
+      deleted,
       categories: await listCategories(this.db, userId),
       user: await this.auth.getUser(userId),
       reset,
@@ -98,13 +101,25 @@ export class SyncService {
     }
   }
 
-  private async latestCompleteXid(previous: string | null): Promise<{ xid: string; reachable: boolean }> {
-    const result = await this.db.query<{ xid: string; reachable: boolean }>(
-      `SELECT x::text AS xid, ($1::text IS NULL OR $1::text::xid8 <= x) AS reachable
-       FROM (SELECT pg_snapshot_xmin(pg_current_snapshot()) AS x) s`,
-      [previous],
-    );
+  private async latestState(userId: string, { since, page }: Cursor): Promise<LatestState> {
+    const result = await this.db.query<LatestState>({
+      name: "sync-latest-state",
+      text: `SELECT x::text AS xid, ($2::text IS NULL OR $2::text::xid8 <= x) AS reachable,
+                    EXISTS (SELECT 1 FROM tasks WHERE user_id = $1 AND changed_xid >= $3::text::xid8) AS "hasChanges",
+                    EXISTS (SELECT 1 FROM deleted_tasks WHERE user_id = $1 AND changed_xid >= $3::text::xid8) AS "hasDeletions"
+             FROM (SELECT pg_snapshot_xmin(pg_current_snapshot()) AS x) s`,
+      values: [userId, page?.next ?? since, since],
+    });
     return result.rows[0]!;
+  }
+
+  private async listDeleted(userId: string, since: string, taskIds: string[]): Promise<string[]> {
+    const result = await this.db.query<{ task_id: string }>(
+      `SELECT task_id FROM deleted_tasks
+       WHERE user_id = $1 AND (changed_xid >= $2::text::xid8 OR task_id = ANY($3::uuid[]))`,
+      [userId, since, taskIds],
+    );
+    return result.rows.map((r) => r.task_id);
   }
 
   private async score(userId: string): Promise<void> {

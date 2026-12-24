@@ -328,7 +328,11 @@ export class AuthService {
   }
 
   private async findById(userId: string, q: Queryable = this.db): Promise<UserRow> {
-    const result = await q.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users u WHERE user_id = $1`, [userId]);
+    const result = await q.query<UserRow>({
+      name: "find-user",
+      text: `SELECT ${USER_COLUMNS} FROM users u WHERE user_id = $1`,
+      values: [userId],
+    });
     if (!result.rows[0]) throw unauthorized();
     return result.rows[0];
   }

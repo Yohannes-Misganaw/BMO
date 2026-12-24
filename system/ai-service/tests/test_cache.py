@@ -75,6 +75,20 @@ def test_does_not_keep_an_unusable_answer(openai, ask, name, unusable):
     assert ask(openai).source == "openai"
 
 
+def test_drops_expired_answers_before_ones_that_are_still_valid(monkeypatch):
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr("app.cache.time.monotonic", lambda: clock.now)
+    cache = AnswerCache(max_answers=2, keep_seconds=60)
+    cache.put("expiring", {"n": 1})
+    clock.now = 30
+    cache.put("valid", {"n": 2})
+    clock.now = 59
+    cache.get("expiring")
+    clock.now = 61
+    cache.put("new", {"n": 3})
+    assert [cache.get(k) for k in ("expiring", "valid", "new")] == [None, {"n": 2}, {"n": 3}]
+
+
 def test_forgets_old_answers(monkeypatch):
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr("app.cache.time.monotonic", lambda: clock.now)

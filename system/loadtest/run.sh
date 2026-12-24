@@ -9,6 +9,10 @@ trap 'compose down --volumes >/dev/null 2>&1' EXIT
 
 compose up --detach --build --wait
 compose exec -T db psql --quiet --username taps --dbname taps --set ON_ERROR_STOP=1 <loadtest/seed.sql
+for _ in $(seq 30); do
+  compose exec -T proxy test -s /data/caddy/pki/authorities/local/root.crt && break
+  sleep 1
+done
 compose cp proxy:/data/caddy/pki/authorities/local/root.crt "$NODE_EXTRA_CA_CERTS"
 compose exec -T db psql --username taps --dbname taps --tuples-only --no-align --field-separator , --command \
   "SELECT u.user_id, s.session_id FROM users u JOIN sessions s USING (user_id) WHERE u.username LIKE 'load%' ORDER BY u.username = 'load1' DESC" |

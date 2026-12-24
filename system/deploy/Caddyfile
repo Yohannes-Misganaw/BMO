@@ -3,8 +3,8 @@
 		dynamic a backend 4000 {
 			refresh 5s
 		}
-		lb_policy {args[0]}
 		lb_try_duration 5s
+		{block}
 	}
 }
 
@@ -21,10 +21,16 @@
 		-Server
 	}
 	handle /api/auth/* {
-		import backend client_ip_hash
+		import backend {
+			lb_policy client_ip_hash
+		}
 	}
 	handle /api/* {
-		import backend least_conn
+		import backend {
+			lb_policy header Authorization {
+				fallback client_ip_hash
+			}
+		}
 	}
 	handle {
 		reverse_proxy web:3000

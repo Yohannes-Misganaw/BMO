@@ -16,7 +16,8 @@ set it before `pnpm build`. Leave it empty when the backend is served from the s
 ## Structure
 
 - `src/app/` pages. `src/components/` the interface.
-- `src/lib/api.ts` requests, session renewal and errors. Every call to the backend goes through `api()`.
+- `src/lib/api.ts` requests, session renewal and errors. Every call to the backend goes through `api()`, or
+  `apiBlob()` for files.
 - `src/lib/local/` the local copy in IndexedDB, the queue of unsent changes, and the synchronization itself.
 - `public/sw.js` keeps the pages available offline in production builds.
 

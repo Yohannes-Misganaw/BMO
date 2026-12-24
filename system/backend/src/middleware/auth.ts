@@ -29,15 +29,16 @@ export function createAuthMiddleware(db: Db, jwtSecret: string): RequestHandler 
       is_admin: boolean;
       timezone: string;
       touch: boolean;
-    }>(
-      `SELECT u.account_status, u.username, u.role, s.is_admin, u.timezone,
-              COALESCE(u.last_active_at < now() - interval '5 minutes', true)
-                OR s.last_active_at < now() - interval '5 minutes' AS touch
-       FROM sessions s
-       JOIN users u ON u.user_id = s.user_id
-       WHERE s.session_id = $1 AND s.user_id = $2 AND s.expires_at > now()`,
-      [claims.sid, claims.sub],
-    );
+    }>({
+      name: "check-session",
+      text: `SELECT u.account_status, u.username, u.role, s.is_admin, u.timezone,
+                    COALESCE(u.last_active_at < now() - interval '5 minutes', true)
+                      OR s.last_active_at < now() - interval '5 minutes' AS touch
+             FROM sessions s
+             JOIN users u ON u.user_id = s.user_id
+             WHERE s.session_id = $1 AND s.user_id = $2 AND s.expires_at > now()`,
+      values: [claims.sid, claims.sub],
+    });
     const row = result.rows[0];
     if (!row) throw unauthorized("Session has been revoked");
     if (row.account_status === "suspended") throw forbidden("Account is suspended");
