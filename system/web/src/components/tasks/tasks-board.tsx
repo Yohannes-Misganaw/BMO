@@ -65,7 +65,7 @@ export function TasksBoard({ user }: { user: User }) {
   const closedId = useRef<string | null>(null);
   useEffect(() => {
     if (openId || !closedId.current) return;
-    document.getElementById(rowButtonId(closedId.current))?.focus();
+    (document.getElementById(rowButtonId(closedId.current)) ?? document.getElementById("content"))?.focus();
     closedId.current = null;
   }, [openId]);
 
@@ -76,12 +76,12 @@ export function TasksBoard({ user }: { user: User }) {
   useEffect(() => {
     if (!ready) return;
     const handle = setTimeout(() => {
-      const handed = takeEntry();
+      const handed = takeEntry(user.id);
       if (handed?.how === "read") void readEntry.current.read(handed.text);
       else if (handed) readEntry.current.openForm(handed.text);
     }, 0);
     return () => clearTimeout(handle);
-  }, [ready]);
+  }, [ready, user.id]);
 
   function openTask(task: Task) {
     setOpenedHere(true);
@@ -91,6 +91,11 @@ export function TasksBoard({ user }: { user: User }) {
   function closeTask() {
     closedId.current = openId;
     updateTasksUrl({ task: null }, "push");
+  }
+
+  function deleteTask(task: Task, byKeyboard: boolean) {
+    requestDelete(task, byKeyboard);
+    updateTasksUrl({ task: null }, "replace");
   }
 
   function choose(next: TaskView) {
@@ -205,7 +210,7 @@ export function TasksBoard({ user }: { user: User }) {
                 knownTags={tags}
                 takeFocus={openedHere}
                 onToggle={toggle}
-                onDelete={requestDelete}
+                onDelete={deleteTask}
                 onMessage={setMessage}
                 onClose={closeTask}
               />

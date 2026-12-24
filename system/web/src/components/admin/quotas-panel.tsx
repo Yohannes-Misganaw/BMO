@@ -88,15 +88,23 @@ export function QuotasPanel() {
                 key={`${u.userId}:${u.group}`}
                 className={`grid grid-cols-[1fr_auto] items-center gap-x-5 gap-y-2 md:grid-cols-[9rem_8rem_1fr_6.5rem_8.5rem] ${cardClass}`}
               >
-                <span className="min-w-0 font-semibold break-words">{u.username}</span>
-                <span className="text-ink-2">{QUOTA_LABELS[u.group].name}</span>
+                <span className="min-w-0 font-semibold break-words">
+                  <span className="sr-only">User: </span>
+                  {u.username}
+                </span>
+                <span className="text-ink-2">
+                  <span className="sr-only">Feature: </span>
+                  {QUOTA_LABELS[u.group].name}
+                </span>
                 <div className="col-span-full md:col-auto">
                   <Meter ratio={u.limit ? u.used / u.limit : 1} tone={u.status === "reached" ? "red" : "amber"} />
                 </div>
                 <span className="font-mono text-sm md:text-right">
+                  <span className="sr-only">Used: </span>
                   {u.used} of {u.limit}
                 </span>
                 <span className="justify-self-end">
+                  <span className="sr-only">Status: </span>
                   <Badge tone={u.status === "reached" ? "red" : "amber"}>{u.status === "reached" ? "Limit reached" : "Close"}</Badge>
                 </span>
               </li>

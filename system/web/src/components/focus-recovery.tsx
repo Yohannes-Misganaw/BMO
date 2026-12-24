@@ -12,8 +12,8 @@ export function FocusRecovery() {
       focusedPath = [];
       for (let element = event.target as Element | null; element; element = element.parentElement) focusedPath.push(element);
     }
-    const forgetFocus = () => {
-      focusedPath = [];
+    const forgetFocus = (event: PointerEvent) => {
+      if (!focusedPath[0]?.contains(event.target as Node)) focusedPath = [];
     };
 
     const observer = new MutationObserver(() => {

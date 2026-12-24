@@ -24,7 +24,7 @@ export function ActionList({ actions }: { actions: AdminAction[] }) {
         <li key={a.id} className={cardClass}>
           <div className="flex flex-wrap justify-between gap-x-4">
             <span className="min-w-0 font-semibold break-words">{sentence(a)}</span>
-            <span className="text-sm text-ink-2">
+            <span className="min-w-0 text-sm break-words text-ink-2">
               {a.admin}, <span className="font-mono text-xs">{formatDue(a.createdAt)}</span>
             </span>
           </div>

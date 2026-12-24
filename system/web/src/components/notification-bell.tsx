@@ -6,13 +6,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cardClass, iconButton, LabeledInput, linkClass, primaryButton, smallButton, smallGhostButton } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { formatShortDue, fromLocalInputValue, toLocalInputValue } from "@/lib/format";
+import { dismissAll, type NotificationPage } from "@/lib/reminders";
 import type { AppNotification } from "@/lib/types";
 
 const POLL_MS = 60_000;
 
 type Snooze = { preset: "15m" | "1h" | "morning" } | { until: string };
-
-type NotificationPage = { notifications: AppNotification[]; unreadCount: number; hasMore: boolean };
 
 const SNOOZES = [
   { preset: "15m", label: { short: "15 min", long: "in 15 minutes" } },
@@ -22,6 +21,9 @@ const SNOOZES = [
 
 const rowButton =
   "min-h-8 rounded-full border border-line bg-ground px-2 text-sm font-semibold hover:bg-surface disabled:opacity-50";
+
+const pageBefore = (before: string | null) =>
+  api<NotificationPage>(`/api/notifications${before ? `?before=${encodeURIComponent(before)}` : ""}`);
 
 const deliveryKey = (n: AppNotification) => `${n.id}:${n.deliveredAt}`;
 
@@ -140,7 +142,7 @@ export function NotificationBell() {
 
   const load = useCallback(async () => {
     try {
-      const res = await api<NotificationPage>("/api/notifications");
+      const res = await pageBefore(null);
       setLatest(res.notifications);
       setLatestHasMore(res.hasMore);
       setUnread(res.unreadCount);
@@ -225,7 +227,7 @@ export function NotificationBell() {
     if (!last) return;
     setLoadingMore(true);
     try {
-      const res = await api<NotificationPage>(`/api/notifications?before=${encodeURIComponent(last.deliveredAt)}`);
+      const res = await pageBefore(last.deliveredAt);
       setOlder((list) => [...list, ...res.notifications.filter((n) => !list.some((m) => m.id === n.id))]);
       setOlderHasMore(res.hasMore);
     } catch (err) {
@@ -260,16 +262,18 @@ export function NotificationBell() {
   }
 
   async function clearAll() {
+    const newest = visible[0]?.deliveredAt;
+    if (!newest) return;
     setClearing(true);
     try {
-      for (const item of visible) {
+      await dismissAll(newest, pageBefore, async (item) => {
         try {
           await api(`/api/notifications/${item.id}/dismiss`, { method: "POST" });
         } catch (err) {
           if (!(err instanceof ApiError) || err.status !== 404) throw err;
         }
         remove(item.id);
-      }
+      });
       await load();
     } catch (err) {
       setError((err as Error).message);

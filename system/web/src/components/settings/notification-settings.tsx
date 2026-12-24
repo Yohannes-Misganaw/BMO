@@ -74,6 +74,7 @@ function BrowserPermission() {
 function EndOfWindow({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const midnight = value === MIDNIGHT;
   const [lastTime, setLastTime] = useState(midnight ? "21:00" : value);
+  if (!midnight && value !== lastTime) setLastTime(value);
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <LabeledInput
@@ -82,10 +83,7 @@ function EndOfWindow({ value, onChange }: { value: string; onChange: (value: str
         required={!midnight}
         disabled={midnight}
         value={midnight ? "" : value}
-        onChange={(e) => {
-          setLastTime(e.target.value);
-          onChange(e.target.value);
-        }}
+        onChange={(e) => onChange(e.target.value)}
         className="font-mono"
       />
       <label className="flex cursor-pointer items-center gap-2 text-sm">
@@ -282,6 +280,13 @@ function OverrideRow({
     try {
       await api(`/api/preferences/categories/${category.id}`, { method: "DELETE" });
       onChanged(null, category.id);
+      setUseWindow(false);
+      setWindowStart(defaults.windowStart);
+      setWindowEnd(defaults.windowEnd);
+      setUseMax(false);
+      setMax(defaults.maxRemindersPerTask);
+      setUseChannels(false);
+      setChannels(defaults.channels);
       setEditing(false);
     } catch (err) {
       setStatus({ kind: "error", text: (err as Error).message });

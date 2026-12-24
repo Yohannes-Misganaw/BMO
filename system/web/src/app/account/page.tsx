@@ -45,5 +45,5 @@ function AccountBoard({ user }: { user: User }) {
 }
 
 export default function AccountPage() {
-  return <SignedInPage scene="calm">{(user) => <AccountBoard user={user} />}</SignedInPage>;
+  return <SignedInPage scene="calm">{(user) => <AccountBoard key={user.id} user={user} />}</SignedInPage>;
 }

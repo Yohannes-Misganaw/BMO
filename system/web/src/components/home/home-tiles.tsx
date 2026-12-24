@@ -62,7 +62,7 @@ function OverdueArc({ overdue, open }: { overdue: number; open: number }) {
 function OpenCells({ done, open }: { done: number; open: number }) {
   const total = done + open;
   const cells = Math.min(CELLS, total);
-  const filled = total > CELLS ? Math.round((done / total) * CELLS) : done;
+  const filled = total > CELLS ? Math.max(done ? 1 : 0, Math.round((done / total) * CELLS)) : done;
   return (
     <svg viewBox="0 0 204 66" role="img" aria-label={`${done} done today, ${open} still open`}>
       {Array.from({ length: cells }, (_, index) => (
