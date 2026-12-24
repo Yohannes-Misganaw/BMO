@@ -50,7 +50,7 @@ export function Recheck({ task, reason, onDone }: { task: Task; reason: string; 
   }
 
   return (
-    <div role="group" aria-label="Category and priority check" className="mt-3 rounded-lg bg-indigo-50 px-3 py-3 text-sm text-slate-800">
+    <div role="group" aria-label="Category and priority check" className="rounded-md bg-lilac p-4">
       {proposal ? (
         <p>
           Suggested: <strong>{proposal.categoryName}</strong>, {IMPORTANCE_LABELS[proposal.importance - 1]!.toLowerCase()} importance.
@@ -61,11 +61,11 @@ export function Recheck({ task, reason, onDone }: { task: Task; reason: string; 
         <p>{reason}</p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-rose-700">
+        <p role="alert" className="mt-2 font-semibold text-red-deep">
           {error}
         </p>
       )}
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         {proposal ? (
           <button type="button" className={primaryButton} onClick={() => void accept(proposal)}>
             Use suggestion

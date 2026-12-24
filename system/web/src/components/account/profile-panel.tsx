@@ -1,17 +1,22 @@
 "use client";
 
+import { Upload } from "lucide-react";
 import { useState } from "react";
 import { Avatar } from "@/components/avatar";
 import {
+  DayWindow,
   failure,
   inputClass,
+  labelClass,
   LabeledInput,
   Panel,
   primaryButton,
-  secondaryButton,
+  smallButton,
+  smallGhostButton,
   type Status,
   StatusLine,
   success,
+  Toggle,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -95,41 +100,39 @@ export function ProfilePanel({ user }: { user: User }) {
   }
 
   return (
-    <Panel title="Profile">
-      <div className="mb-5 flex items-center gap-4">
-        <Avatar user={user} size={56} />
-        <div>
-          <div className="flex items-center gap-1">
-            <label className={`${secondaryButton} cursor-pointer focus-within:ring-2 focus-within:ring-indigo-500`}>
-              Change picture
-              <input
-                type="file"
-                accept={PICTURE_TYPES.join(",")}
-                disabled={pictureBusy}
-                className="sr-only"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) void changePicture(file);
-                }}
-              />
-            </label>
-            {user.avatarUpdatedAt && (
-              <button
-                type="button"
-                disabled={pictureBusy}
-                className={secondaryButton}
-                onClick={() => void changePicture(null)}
-              >
-                Remove
-              </button>
-            )}
-          </div>
-          <StatusLine status={pictureStatus} />
+    <Panel title="Profile" description="Your working hours shape when reminders arrive">
+      <div className="flex flex-wrap items-center gap-4 rounded-md bg-surface p-4">
+        <Avatar user={user} size={44} />
+        <div className="min-w-32 flex-1">
+          <h3 className="font-semibold">Photo</h3>
+          <p className="text-sm text-ink-2">PNG, JPEG or WebP, up to 1 MB</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+          <label className={`${smallButton} cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-cobalt`}>
+            <Upload size={15} aria-hidden />
+            {user.avatarUpdatedAt ? "Change photo" : "Upload a photo"}
+            <input
+              type="file"
+              accept={PICTURE_TYPES.join(",")}
+              disabled={pictureBusy}
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void changePicture(file);
+              }}
+            />
+          </label>
+          {user.avatarUpdatedAt && (
+            <button type="button" disabled={pictureBusy} className={smallGhostButton} onClick={() => void changePicture(null)}>
+              Remove
+            </button>
+          )}
+        </div>
+        <StatusLine status={pictureStatus} />
       </div>
 
-      <form onSubmit={save} className="space-y-4">
+      <form onSubmit={save} className="flex flex-1 flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <LabeledInput
             label="Display name"
@@ -137,8 +140,15 @@ export function ProfilePanel({ user }: { user: User }) {
             maxLength={100}
             autoComplete="name"
             onChange={(e) => setForm({ ...form, displayName: e.target.value })}
-            className="w-full"
           />
+          <label className="flex min-w-0 flex-col gap-1.5">
+            <span className={labelClass}>Time zone</span>
+            <select value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} className={inputClass}>
+              {timeZones(form.timezone).map((zone) => (
+                <option key={zone}>{zone}</option>
+              ))}
+            </select>
+          </label>
           <LabeledInput
             label="Email"
             type="email"
@@ -146,7 +156,6 @@ export function ProfilePanel({ user }: { user: User }) {
             value={form.email}
             autoComplete="email"
             onChange={(e) => setForm({ ...form, email: e.target.value })}
-            className="w-full"
           />
           {emailChanged && (
             <LabeledInput
@@ -156,58 +165,48 @@ export function ProfilePanel({ user }: { user: User }) {
               value={form.password}
               autoComplete="current-password"
               onChange={(e) => setForm({ ...form, password: e.target.value })}
-              className="w-full"
             />
           )}
-          <label className="block text-sm text-slate-600">
-            <span className="block text-xs font-medium">Time zone</span>
-            <select
-              value={form.timezone}
-              onChange={(e) => setForm({ ...form, timezone: e.target.value })}
-              className={`${inputClass} mt-1 w-full`}
-            >
-              {timeZones(form.timezone).map((zone) => (
-                <option key={zone}>{zone}</option>
-              ))}
-            </select>
-          </label>
         </div>
 
-        <fieldset>
+        <fieldset className="flex flex-col gap-4 rounded-md bg-surface p-4.5">
           <legend className="sr-only">Working hours</legend>
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={form.hasHours}
-              onChange={(e) => setForm({ ...form, hasHours: e.target.checked })}
-            />
-            Plan reminders within my working hours
-          </label>
+          <Toggle
+            label="Working hours"
+            note="Plan reminders within these hours"
+            checked={form.hasHours}
+            onChange={(e) => setForm({ ...form, hasHours: e.target.checked })}
+          />
           {form.hasHours && (
-            <div className="mt-2 flex gap-4 pl-6">
-              <LabeledInput
-                label="From"
-                type="time"
-                required
-                value={form.workStart}
-                onChange={(e) => setForm({ ...form, workStart: e.target.value })}
-              />
-              <LabeledInput
-                label="Until"
-                type="time"
-                required
-                value={form.workEnd}
-                onChange={(e) => setForm({ ...form, workEnd: e.target.value })}
-              />
-            </div>
+            <>
+              <DayWindow start={form.workStart || "00:00"} end={form.workEnd || "00:00"} tone="emerald" />
+              <div className="grid grid-cols-2 gap-3">
+                <LabeledInput
+                  label="From"
+                  type="time"
+                  required
+                  value={form.workStart}
+                  onChange={(e) => setForm({ ...form, workStart: e.target.value })}
+                  className="font-mono"
+                />
+                <LabeledInput
+                  label="Until"
+                  type="time"
+                  required
+                  value={form.workEnd}
+                  onChange={(e) => setForm({ ...form, workEnd: e.target.value })}
+                  className="font-mono"
+                />
+              </div>
+            </>
           )}
         </fieldset>
 
-        <div className="flex items-center gap-3">
+        <div className="mt-auto flex flex-wrap items-center justify-end gap-3">
+          <StatusLine status={status} />
           <button type="submit" disabled={busy} className={primaryButton}>
             Save profile
           </button>
-          <StatusLine status={status} />
         </div>
       </form>
     </Panel>

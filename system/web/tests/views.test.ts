@@ -54,7 +54,7 @@ describe("choosing tasks", () => {
     expect(pick("overdue")).toEqual(["late"]);
     expect(pick("all")).toEqual(["late", "tonight", "midnight", "someday", "far"]);
     expect(pick("completed")).toEqual(["newer", "older"]);
-    expect(countTasks(tasks, "Africa/Addis_Ababa", now)).toEqual({ pending: 5, completedToday: 1, overdue: 1, upcoming: 1 });
+    expect(countTasks(tasks, "Africa/Addis_Ababa", now)).toEqual({ pending: 5, completedToday: 1, overdue: 1, dueToday: 1, upcoming: 1 });
   });
 
   it("combines filters and sorts, with undated tasks last", () => {

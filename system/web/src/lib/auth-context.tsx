@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, loadTokens, saveTokens } from "./api";
 import { clearCache } from "./cached";
+import { clearEntry } from "./entry";
 import { setFlash } from "./flash";
 import { LocalDatabase } from "./local/database";
 import { LocalStore } from "./local/store";
@@ -60,6 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     saveTokens(null);
     rememberUser(null);
     clearCache();
+    clearEntry();
     if (open && (discardChanges || unsent === 0)) await LocalDatabase.remove(open.userId).catch(() => undefined);
     setCurrentUser(null);
   }, []);
@@ -120,7 +122,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const changedElsewhere = (event: StorageEvent) => {
-      if (event.key === USER_KEY || event.key === null) setCurrentUser(rememberedUser());
+      if (event.key !== USER_KEY && event.key !== null) return;
+      const remembered = rememberedUser();
+      if (!remembered || remembered.id !== store.current?.userId) clearEntry();
+      setCurrentUser(remembered);
     };
     window.addEventListener("storage", changedElsewhere);
     return () => window.removeEventListener("storage", changedElsewhere);

@@ -26,6 +26,7 @@ export type LocalSnapshot = {
   categories: Category[];
   notices: Notice[];
   pending: number;
+  waiting: ReadonlySet<string>;
   online: boolean;
   syncing: boolean;
   trouble: string | null;
@@ -39,6 +40,7 @@ export const EMPTY_SNAPSHOT: LocalSnapshot = {
   categories: [],
   notices: [],
   pending: 0,
+  waiting: new Set(),
   online: true,
   syncing: false,
   trouble: null,
@@ -306,6 +308,7 @@ export class LocalStore {
       ...change,
       tasks: same ? this.snapshot.tasks : project(this.server, this.outbox, categories),
       pending: this.outbox.length,
+      waiting: new Set(this.outbox.map((c) => c.taskId)),
     };
     this.listeners.forEach((listener) => listener());
   }
