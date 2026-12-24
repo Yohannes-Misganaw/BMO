@@ -1,4 +1,4 @@
-import { type Db, type Queryable, withTransaction } from "../../db/pool.js";
+import type { Db, Queryable } from "../../db/pool.js";
 import { type AiClient, AiUnavailableError, type WeeklyReviewRequest } from "../ai/client.js";
 import type { AiQuota } from "../ai/quota.js";
 
@@ -45,6 +45,8 @@ const LAST_SLOT = `(
     WHERE extract(dow FROM (now() AT TIME ZONE u.timezone)::date - d) = p.weekly_review_day
   ) s WHERE slot <= now())`;
 
+const BATCH_LOCK = "hashtext('taps.weekly-reviews')";
+
 export class WeeklyReviewService {
   constructor(
     private readonly db: Db,
@@ -53,10 +55,19 @@ export class WeeklyReviewService {
   ) {}
 
   async generateDue(batchSize: number): Promise<number> {
-    return withTransaction(this.db, async (tx) => {
-      const lock = await tx.query<{ held: boolean }>("SELECT pg_try_advisory_xact_lock(hashtext('taps.weekly-reviews')) AS held");
-      return lock.rows[0]!.held ? this.generateFor(await this.findDue(tx, batchSize)) : 0;
-    });
+    const client = await this.db.connect();
+    let lockLost: Error | undefined;
+    try {
+      const lock = await client.query<{ held: boolean }>(`SELECT pg_try_advisory_lock(${BATCH_LOCK}) AS held`);
+      if (!lock.rows[0]!.held) return 0;
+      try {
+        return await this.generateFor(await this.findDue(client, batchSize));
+      } finally {
+        await client.query(`SELECT pg_advisory_unlock(${BATCH_LOCK})`).catch((error: Error) => (lockLost = error));
+      }
+    } finally {
+      client.release(lockLost);
+    }
   }
 
   private async findDue(q: Queryable, batchSize: number): Promise<DueUser[]> {
