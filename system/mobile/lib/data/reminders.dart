@@ -183,6 +183,7 @@ class ReminderCenter extends ChangeNotifier {
   Timer? _poll;
   Timer? _debounce;
   bool _closed = false;
+  int _loads = 0;
 
   void start() {
     if (_closed) return;
@@ -235,9 +236,10 @@ class ReminderCenter extends ChangeNotifier {
   }
 
   Future<void> _load() async {
+    final load = _loads += 1;
     try {
       final body = await store.api.get('/api/notifications');
-      if (_closed) return;
+      if (_closed || load != _loads) return;
       final latest = [for (final n in objects(body['notifications'])) AppNotification(n)];
       final older = body['hasMore'] == true ? _olderThan(latest) : const <AppNotification>[];
       notifications = [...latest, ...older];
@@ -246,6 +248,7 @@ class ReminderCenter extends ChangeNotifier {
       error = null;
       await _announceNew();
     } on ApiException catch (e) {
+      if (load != _loads) return;
       error = e.message;
     }
     if (!_closed) notifyListeners();

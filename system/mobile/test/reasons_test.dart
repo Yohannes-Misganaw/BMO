@@ -12,7 +12,7 @@ void main() {
 
   const timezone = 'Africa/Addis_Ababa';
   final now = DateTime.parse('2026-12-24T09:00:00Z');
-  DateTime hours(num n) => now.add(Duration(minutes: (n * 60).round()));
+  DateTime hours(num n) => now.add(Duration(milliseconds: (n * 3600000).round()));
   Task due(String id, num n) => makeTask(id, {'dueAt': isoTime(hours(n))});
   Task done(String id, num n) => makeTask(id, {'isCompleted': true, 'completedAt': isoTime(hours(n))});
   List<String> groups(List<Task> tasks, TaskView view) => [
@@ -42,6 +42,10 @@ void main() {
     expect([for (final t in doneToday(tasks, timezone, now)) t.id], ['late', 'early']);
   });
 
+  test('names the day in the profile time zone', () {
+    expect(today(DateTime.parse('2026-12-24T21:30:00Z'), timezone), 'Friday 25 December');
+  });
+
   test('greets by the hour in the profile time zone', () {
     expect(
       [
@@ -69,6 +73,7 @@ void main() {
       reason(-1, 3, 20),
       'The due date has passed, which pushes it up the most. Marked normal. It takes about 20 min.',
     );
+    expect(reason(1 / 120, 3, null), 'Due within the hour or so. Marked normal.');
     expect(reason(null, 3, null), 'No due date, so time does not push it up. Marked normal.');
   });
 

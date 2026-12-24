@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
@@ -9,6 +10,13 @@ class Glow {
   final Offset center;
   final Size radius;
   final Color color;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Glow && other.center == center && other.radius == radius && other.color == color;
+
+  @override
+  int get hashCode => Object.hash(center, radius, color);
 }
 
 class GlowPainter extends CustomPainter {
@@ -37,7 +45,7 @@ class GlowPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(GlowPainter old) => old.base != base || old.glows != glows;
+  bool shouldRepaint(GlowPainter old) => old.base != base || !listEquals(old.glows, glows);
 }
 
 const _corner = Offset(0.95, 0);

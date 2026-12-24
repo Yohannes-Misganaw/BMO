@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../data/reminders.dart';
@@ -30,6 +28,7 @@ class RemindersScope extends InheritedNotifier<ReminderCenter> {
 
 mixin LoadsWhenOnline<T extends StatefulWidget> on State<T> {
   bool? _wasOnline;
+  Future<void> _loads = Future.value();
 
   Future<void> load();
 
@@ -40,7 +39,7 @@ mixin LoadsWhenOnline<T extends StatefulWidget> on State<T> {
     if (_wasOnline == online) return;
     final isFirst = _wasOnline == null;
     _wasOnline = online;
-    if (isFirst || online) unawaited(load());
+    if (isFirst || online) _loads = _loads.then((_) => mounted ? load() : null);
   }
 }
 

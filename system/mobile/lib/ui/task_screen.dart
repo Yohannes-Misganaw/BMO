@@ -260,78 +260,74 @@ class TaskReminders extends StatefulWidget {
   State<TaskReminders> createState() => _TaskRemindersState();
 }
 
-class _TaskRemindersState extends State<TaskReminders> {
-  Future<List<PlannedReminder>>? _reminders;
-  Timer? _refresh;
+class _TaskRemindersState extends State<TaskReminders> with LoadsWhenOnline {
+  List<PlannedReminder>? _reminders;
+  bool _hasFailed = false;
+  late final Timer _refresh;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_reminders != null) return;
-    final api = StoreScope.of(context).api;
-    _reminders = _fetch(api);
-    _refresh = Timer.periodic(const Duration(minutes: 1), (_) async {
-      try {
-        final next = Future.value(await _fetch(api));
-        if (mounted) setState(() => _reminders = next);
-      } on ApiException catch (error) {
-        debugPrint('The reminders of a task were not refreshed: $error');
-      }
-    });
+  void initState() {
+    super.initState();
+    _refresh = Timer.periodic(const Duration(minutes: 1), (_) => load());
   }
 
-  Future<List<PlannedReminder>> _fetch(ApiClient api) async {
-    final body = await api.get('/api/reminders?taskId=${widget.task.id}');
-    return [for (final r in objects(body['reminders'])) PlannedReminder(r)];
+  @override
+  Future<void> load() async {
+    try {
+      final body = await StoreScope.of(context).api.get('/api/reminders?taskId=${widget.task.id}');
+      if (!mounted) return;
+      setState(() {
+        _reminders = [for (final r in objects(body['reminders'])) PlannedReminder(r)];
+        _hasFailed = false;
+      });
+    } on ApiException catch (error) {
+      debugPrint('The reminders of a task were not loaded: $error');
+      if (mounted) setState(() => _hasFailed = _reminders == null);
+    }
   }
 
   @override
   void dispose() {
-    _refresh?.cancel();
+    _refresh.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder(
-      future: _reminders,
-      builder: (context, snapshot) {
-        final p = Palette.of(context);
-        final overdue = widget.task.dueAt!.isBefore(DateTime.now());
-        final list = snapshot.hasError ? null : snapshot.data;
-        final (title, text) = switch (snapshot) {
-          AsyncSnapshot(hasError: true) => ('Reminders', 'They cannot be shown right now.'),
-          _ when list == null => ('Reminders', 'Loading…'),
-          _ when list.isNotEmpty => (
-            'Next reminder ${formatShortDue(list.first.scheduledAt, DateTime.now())}${list.first.isSnoozed ? ', snoozed' : ''}',
-            list.length == 1
-                ? 'It is the only one planned for this task.'
-                : 'Then ${list.skip(1).map((r) => formatShortDue(r.scheduledAt, DateTime.now())).join(', ')}.',
+    final p = Palette.of(context);
+    final overdue = widget.task.dueAt!.isBefore(DateTime.now());
+    final list = _reminders;
+    final (title, text) = switch (list) {
+      _ when _hasFailed => ('Reminders', 'They cannot be shown right now.'),
+      null => ('Reminders', 'Loading…'),
+      _ when list.isNotEmpty => (
+        'Next reminder ${formatShortDue(list.first.scheduledAt, DateTime.now())}${list.first.isSnoozed ? ', snoozed' : ''}',
+        list.length == 1
+            ? 'It is the only one planned for this task.'
+            : 'Then ${list.skip(1).map((r) => formatShortDue(r.scheduledAt, DateTime.now())).join(', ')}.',
+      ),
+      _ when overdue => ('No more reminders', 'The deadline has passed.'),
+      _ => ('No reminders yet', 'They are planned within two weeks of the deadline.'),
+    };
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: p.infoSoft, borderRadius: BorderRadius.circular(26)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.notifications_none_rounded, size: 20, color: p.info),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleSmall!.copyWith(color: p.info)),
+                Text(text),
+              ],
+            ),
           ),
-          _ when overdue => ('No more reminders', 'The deadline has passed.'),
-          _ => ('No reminders yet', 'They are planned within two weeks of the deadline.'),
-        };
-        return Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(color: p.infoSoft, borderRadius: BorderRadius.circular(26)),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.notifications_none_rounded, size: 20, color: p.info),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: Theme.of(context).textTheme.titleSmall!.copyWith(color: p.info)),
-                    Text(text),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+        ],
+      ),
     );
   }
 }
@@ -481,7 +477,7 @@ class _RecheckState extends State<Recheck> {
   }
 
   Future<void> _ask() async {
-    final (store, task, question) = (StoreScope.of(context), widget.task, _question);
+    final (store, question) = (StoreScope.of(context), _question);
     setState(() {
       _busy = true;
       _status = null;
@@ -490,7 +486,9 @@ class _RecheckState extends State<Recheck> {
       final body = await store.api.post('/api/ai/evaluate', question);
       if (!mounted) return;
       final proposal = Map<String, dynamic>.from(body['proposal'] as Map);
-      if (proposal['categoryId'] == task.categoryId &&
+      final task = widget.task;
+      if (jsonEncode(question) == jsonEncode(_question) &&
+          proposal['categoryId'] == task.categoryId &&
           proposal['importance'] == task.importance &&
           !task.priorityOverridden) {
         widget.onDone('Category and importance still fit.');

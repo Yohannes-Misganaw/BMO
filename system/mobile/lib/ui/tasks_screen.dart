@@ -106,11 +106,14 @@ class _TasksScreenState extends State<TasksScreen> {
     final overdue = countTasks(store.tasks.values, timezone, _now).overdue;
     final narrowed = _search.text.trim().isNotEmpty || _filters.active > 0;
     final done = view == TaskView.today && !narrowed ? doneToday(store.tasks.values, timezone, _now) : const <Task>[];
+    final isOrdered = _search.text.trim().isNotEmpty || _filters.sort != null;
+    final groups = isOrdered
+        ? [(label: '', isLate: false, tasks: shown)]
+        : groupTasks(shown, view: view, timezone: timezone, now: _now);
     final rows = <_Row>[
-      for (final group in groupTasks(shown, view: view, timezone: timezone, now: _now)) ...[
+      for (final group in groups) ...[
         if (group.label.isNotEmpty) _GroupRow(group.label, group.tasks.length, isLate: group.isLate),
-        for (final task in group.tasks)
-          _TaskRow(task, showsTimeOnly: view != TaskView.all && view != TaskView.overdue && !group.isLate),
+        for (final task in group.tasks) _TaskRow(task, showsTimeOnly: group.label.isNotEmpty && !group.isLate),
       ],
       if (done.isNotEmpty) _GroupRow('Done today', done.length, isLate: false),
       for (final task in done) _TaskRow(task),

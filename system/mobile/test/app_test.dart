@@ -269,6 +269,27 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('shows the day a task was finished, and one list once a sort is chosen', (tester) async {
+    server.tasks['old'] = taskJson('old', {'isCompleted': true, 'completedAt': '2026-03-02T12:00:00.000Z'});
+    for (final (id, title, days) in [('z', 'Zebra', 2), ('a', 'Apple', 3)]) {
+      server.tasks[id] = taskJson(id, {'title': title, 'dueAt': isoTime(DateTime.now().add(Duration(days: days)))});
+    }
+    await start(tester);
+    await tap(tester, page('Tasks'));
+    await tap(tester, find.widgetWithText(ChoiceChip, 'Completed'));
+    expect(find.textContaining('Mar 2'), findsOneWidget);
+
+    await tap(tester, find.widgetWithText(ChoiceChip, 'Upcoming'));
+    double top(String title) => tester.getTopLeft(find.text(title)).dy;
+    expect(top('Zebra'), lessThan(top('Apple')));
+    await tap(tester, find.byTooltip('Filter and sort'));
+    await tap(tester, find.text('Best match'));
+    await tap(tester, find.text('Title').last);
+    await tap(tester, find.widgetWithText(FilledButton, 'Apply'));
+    expect(top('Apple'), lessThan(top('Zebra')));
+    await stop(tester);
+  });
+
   testWidgets('counts only tasks when a long list is cut short', (tester) async {
     for (var i = 0; i < 100; i += 1) {
       server.tasks['t$i'] = taskJson('t$i', {'dueAt': isoTime(DateTime.now().subtract(Duration(days: 2, minutes: i)))});

@@ -135,7 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final name = user?.name.split(' ').first;
     return PageBody(
       children: [
-        _Header(now: _now),
+        _Header(date: today(_now, timezone)),
         Semantics(
           header: true,
           child: Text(
@@ -216,7 +216,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             IconButton(
               tooltip: _planning ? 'Planning…' : 'Plan again',
-              onPressed: _planning || !store.online ? null : _replan,
+              onPressed: _planning || !store.online || store.pending > 0 ? null : _replan,
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
@@ -256,8 +256,8 @@ class NotLoaded extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.now});
-  final DateTime now;
+  const _Header({required this.date});
+  final String date;
 
   @override
   Widget build(BuildContext context) {
@@ -267,10 +267,7 @@ class _Header extends StatelessWidget {
         const Logo(),
         const SizedBox(width: 12),
         Expanded(
-          child: Text(
-            formatDay(now),
-            style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Palette.of(context).ink2),
-          ),
+          child: Text(date, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Palette.of(context).ink2)),
         ),
         RoundButton(
           tooltip: unread == 0 ? 'Reminders' : 'Reminders, $unread unread',

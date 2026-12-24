@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/api.dart';
 import '../data/models.dart';
+import '../data/store.dart';
 import '../format.dart';
 import 'app.dart';
 import 'kit.dart';
@@ -97,17 +98,29 @@ class _PlanSettingsState extends State<PlanSettings> {
         _status = success('Saved.');
       });
       if (!replan) return;
-      try {
-        await store.api.post('/api/recommendations/daily');
-        if (mounted) setState(() => _status = success('Saved, and today is planned again.'));
-      } on ApiException catch (error) {
-        debugPrint('Today was not planned again: $error');
-        if (mounted) setState(() => _status = success('Saved. Use “Plan again” on Home to update today.'));
-      }
+      final isPlanned = await _replan(store);
+      if (!mounted) return;
+      setState(
+        () => _status = success(
+          isPlanned ? 'Saved, and today is planned again.' : 'Saved. Use “Plan again” on Home to update today.',
+        ),
+      );
     } on ApiException catch (error) {
       if (mounted) setState(() => _status = failure(error));
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _replan(LocalStore store) async {
+    await store.sync();
+    if (store.pending > 0) return false;
+    try {
+      await store.api.post('/api/recommendations/daily');
+      return true;
+    } on ApiException catch (error) {
+      debugPrint('Today was not planned again: $error');
+      return false;
     }
   }
 

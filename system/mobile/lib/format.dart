@@ -12,7 +12,7 @@ String formatDate(DateTime at) => DateFormat.yMMMMd().format(at.toLocal());
 
 String formatTime(DateTime at) => DateFormat.jm().format(at.toLocal());
 
-String formatDay(DateTime at) => DateFormat('EEEE d MMMM').format(at.toLocal());
+String formatDay(DateTime at) => DateFormat('EEEE d MMMM').format(at);
 
 String formatShortDue(DateTime at, DateTime now) {
   final (due, today) = (at.toLocal(), now.toLocal());

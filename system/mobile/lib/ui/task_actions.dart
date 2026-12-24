@@ -23,7 +23,7 @@ Future<bool> deleteTask(BuildContext context, Task task) async {
   final agreed = await confirm(
     context,
     title: 'Delete this task?',
-    text: '“${task.title}”${task.dueAt == null ? '' : ', due ${formatDateTime(task.dueAt!)}'}, will be removed.',
+    text: '“${task.title}”${task.dueAt == null ? '' : ', due ${formatDateTime(task.dueAt!)},'} will be removed.',
     action: 'Delete',
   );
   if (agreed) store.edit([Edit.delete(task.id)]);

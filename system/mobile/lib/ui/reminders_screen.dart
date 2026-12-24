@@ -19,7 +19,7 @@ class RemindersScreen extends StatefulWidget {
   State<RemindersScreen> createState() => _RemindersScreenState();
 }
 
-class _RemindersScreenState extends State<RemindersScreen> {
+class _RemindersScreenState extends State<RemindersScreen> with LoadsWhenOnline {
   ReminderCenter? _center;
   Json? _prefs;
   bool _clearing = false;
@@ -29,7 +29,6 @@ class _RemindersScreenState extends State<RemindersScreen> {
     super.didChangeDependencies();
     if (_center != null) return;
     _center = RemindersScope.of(context)..show(isShown: true);
-    unawaited(_loadPrefs());
   }
 
   @override
@@ -38,7 +37,8 @@ class _RemindersScreenState extends State<RemindersScreen> {
     super.dispose();
   }
 
-  Future<void> _loadPrefs() async {
+  @override
+  Future<void> load() async {
     try {
       final (:data, savedAt: _) = await StoreScope.of(context).cached('/api/preferences');
       if (mounted) setState(() => _prefs = Map<String, dynamic>.from(data['preferences'] as Map));
@@ -55,7 +55,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
 
   Future<void> _change() async {
     await openPage(context, const ReminderSettingsPage());
-    if (mounted) await _loadPrefs();
+    if (mounted) await load();
   }
 
   @override

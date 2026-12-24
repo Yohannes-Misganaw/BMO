@@ -10,9 +10,11 @@ String greeting(DateTime now, String timezone) {
   return hour < 18 ? 'Good afternoon' : 'Good evening';
 }
 
+String today(DateTime now, String timezone) => formatDay(tz.TZDateTime.from(now, locationOf(timezone)));
+
 String _deadline(DateTime? dueAt, DateTime now) {
   if (dueAt == null) return 'No due date, so time does not push it up.';
-  final hours = dueAt.difference(now).inMinutes / 60;
+  final hours = dueAt.difference(now).inMilliseconds / Duration.millisecondsPerHour;
   if (hours <= 0) return 'The due date has passed, which pushes it up the most.';
   if (hours < 1.5) return 'Due within the hour or so.';
   if (hours < 48) return 'Due in ${hours.round()} hours, and it climbs until then.';

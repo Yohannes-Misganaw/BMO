@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 
@@ -33,7 +34,7 @@ class _YouScreenState extends State<YouScreen> with LoadsWhenOnline {
       final (:data, savedAt: _) = await StoreScope.of(context).cached(_path);
       if (!mounted) return;
       setState(() {
-        if (_prefs == null) _status = null;
+        _status = null;
         _prefs = Map<String, dynamic>.from(data['preferences'] as Map);
       });
     } on ApiException catch (error) {
@@ -56,7 +57,9 @@ class _YouScreenState extends State<YouScreen> with LoadsWhenOnline {
     try {
       final body = await store.api.patch(_path, {'channels': channels.toJson()});
       unawaited(center.refresh());
-      if (mounted) setState(() => _prefs = Map<String, dynamic>.from(body['preferences'] as Map));
+      if (!mounted) return;
+      setState(() => _prefs = Map<String, dynamic>.from(body['preferences'] as Map));
+      unawaited(load());
     } on ApiException catch (error) {
       if (mounted) setState(() => _status = failure(error));
     } finally {
@@ -164,11 +167,12 @@ class _FocusTime extends StatelessWidget {
   final int minutes;
   final VoidCallback onTap;
 
-  static const _blocks = 8;
+  static const _minBlocks = 8;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
+    final blocks = max(_minBlocks, (minutes / 60).ceil());
     return Material(
       color: p.surface,
       borderRadius: BorderRadius.circular(26),
@@ -193,9 +197,9 @@ class _FocusTime extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Row(
-                    spacing: 5,
+                    spacing: blocks > 12 ? 2 : 5,
                     children: [
-                      for (var i = 0; i < _blocks; i += 1)
+                      for (var i = 0; i < blocks; i += 1)
                         Expanded(
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(8),
