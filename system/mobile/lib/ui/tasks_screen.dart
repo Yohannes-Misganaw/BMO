@@ -3,18 +3,35 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../data/changes.dart';
 import '../data/models.dart';
 import '../data/views.dart';
 import '../format.dart';
 import 'app.dart';
+import 'home_screen.dart';
 import 'kit.dart';
-import 'overview.dart';
-import 'quick_add.dart';
 import 'task_tile.dart';
+import 'theme.dart';
+
+sealed class _Row {
+  const _Row();
+}
+
+class _GroupRow extends _Row {
+  const _GroupRow(this.label, this.count, {required this.isLate});
+  final String label;
+  final int count;
+  final bool isLate;
+}
+
+class _TaskRow extends _Row {
+  const _TaskRow(this.task, {this.showsTimeOnly = false});
+  final Task task;
+  final bool showsTimeOnly;
+}
 
 class TasksScreen extends StatefulWidget {
-  const TasksScreen({super.key});
+  const TasksScreen({super.key, required this.view});
+  final ValueNotifier<TaskView> view;
 
   @override
   State<TasksScreen> createState() => _TasksScreenState();
@@ -23,48 +40,40 @@ class TasksScreen extends StatefulWidget {
 class _TasksScreenState extends State<TasksScreen> {
   static const _page = 100;
   final _search = TextEditingController();
-  TaskView _view = TaskView.today;
+  final _scroll = ScrollController();
   Filters _filters = const Filters();
   int _limit = _page;
+  bool _isSearching = false;
   DateTime _now = DateTime.now();
   late final Timer _clock;
 
   @override
   void initState() {
     super.initState();
+    widget.view.addListener(_viewChanged);
     _clock = Timer.periodic(const Duration(minutes: 1), (_) => setState(() => _now = DateTime.now()));
   }
 
   @override
   void dispose() {
+    widget.view.removeListener(_viewChanged);
     _clock.cancel();
     _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  void _toggle(Task task) {
-    final done = !task.isCompleted;
-    StoreScope.of(context).edit([
-      Edit.update(task.id, {'isCompleted': done}),
-    ]);
-    if (done) {
-      say(
-        context,
-        task.recurrence == null ? 'Done: “${task.title}”' : 'Done. “${task.title}” will come back on its next date.',
-      );
-    }
+  void _viewChanged() {
+    setState(() => _limit = _page);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
-  Future<void> _delete(Task task) async {
-    final store = StoreScope.of(context);
-    final agreed = await confirm(
-      context,
-      title: 'Delete this task?',
-      text: '“${task.title}”${task.dueAt == null ? '' : ', due ${formatDateTime(task.dueAt!)}'}, will be removed.',
-      action: 'Delete',
-    );
-    if (agreed) store.edit([Edit.delete(task.id)]);
-  }
+  void _toggleSearch() => setState(() {
+    _isSearching = !_isSearching;
+    if (_isSearching) return;
+    _search.clear();
+    _limit = _page;
+  });
 
   Future<void> _openFilters() async {
     final next = await showModalBottomSheet<Filters>(
@@ -80,138 +89,188 @@ class _TasksScreenState extends State<TasksScreen> {
     });
   }
 
-  void _choose(TaskView view) => setState(() {
-    _view = view;
-    _limit = _page;
-  });
-
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final timezone = SessionScope.of(context).user?.timezone ?? 'UTC';
-    if (!store.ready) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            store.online ? 'Loading your tasks…' : 'Connect to the internet once to load your tasks onto this device.',
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
+    if (!store.ready) return const NotLoaded();
+    final view = widget.view.value;
     final shown = selectTasks(
       store.tasks.values,
-      view: _view,
+      view: view,
       timezone: timezone,
       now: _now,
       search: _search.text,
       filters: _filters,
     );
+    final overdue = countTasks(store.tasks.values, timezone, _now).overdue;
     final narrowed = _search.text.trim().isNotEmpty || _filters.active > 0;
-    final visible = shown.take(_limit).toList();
+    final done = view == TaskView.today && !narrowed ? doneToday(store.tasks.values, timezone, _now) : const <Task>[];
+    final rows = <_Row>[
+      for (final group in groupTasks(shown, view: view, timezone: timezone, now: _now)) ...[
+        if (group.label.isNotEmpty) _GroupRow(group.label, group.tasks.length, isLate: group.isLate),
+        for (final task in group.tasks)
+          _TaskRow(task, showsTimeOnly: view != TaskView.all && view != TaskView.overdue && !group.isLate),
+      ],
+      if (done.isNotEmpty) _GroupRow('Done today', done.length, isLate: false),
+      for (final task in done) _TaskRow(task),
+    ];
+    final visible = rows.take(_limit).toList();
+    final keys = {
+      for (final (index, row) in visible.indexed)
+        if (row is _TaskRow) ValueKey(row.task.id): index,
+    };
     return CustomScrollView(
+      controller: _scroll,
       slivers: [
         _box(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final notice in store.notices)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Callout(
-                    text: notice.text,
-                    actions: [TextButton(onPressed: () => store.dismiss(notice), child: const Text('Got it'))],
-                  ),
-                ),
-              Overview(now: _now, onToggle: _toggle, onSelectView: _choose),
-              const SizedBox(height: 24),
-              Semantics(
-                header: true,
-                child: Text('What needs doing?', style: Theme.of(context).textTheme.headlineSmall),
+          PageTitle(
+            'Tasks',
+            actions: [
+              RoundButton(
+                tooltip: _isSearching ? 'Close search' : 'Search',
+                icon: _isSearching ? Icons.close_rounded : Icons.search_rounded,
+                onPressed: _toggleSearch,
               ),
-              const SizedBox(height: 12),
-              const QuickAdd(),
-              const SizedBox(height: 12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final v in TaskView.values)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(label: Text(v.label), selected: _view == v, onSelected: (_) => _choose(v)),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _search,
-                      onChanged: (_) => setState(() => _limit = _page),
-                      decoration: const InputDecoration(labelText: 'Search', prefixIcon: Icon(Icons.search)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton(
-                    onPressed: _openFilters,
-                    child: Text(_filters.active == 0 ? 'Filters' : 'Filters (${_filters.active})'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  shown.isEmpty
-                      ? (narrowed
-                            ? 'No tasks match. Try other words or clear the filters.'
-                            : 'Nothing here. Add a task above.')
-                      : shown.length > _limit
-                      ? 'Showing $_limit of ${shown.length} tasks'
-                      : plural(shown.length, 'task'),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+              RoundButton(
+                tooltip: _filters.active == 0 ? 'Filter and sort' : 'Filter and sort, ${_filters.active} in use',
+                icon: Icons.tune_rounded,
+                count: _filters.active,
+                countColor: Palette.of(context).good,
+                onPressed: _openFilters,
               ),
             ],
           ),
+          top: 10,
         ),
-        SliverList.builder(
-          itemCount: visible.length,
-          findChildIndexCallback: (key) {
-            final index = visible.indexWhere((t) => ValueKey(t.id) == key);
-            return index < 0 ? null : index;
-          },
-          itemBuilder: (_, index) => Center(
-            key: ValueKey(visible[index].id),
+        if (_isSearching)
+          _box(
+            TextField(
+              controller: _search,
+              autofocus: true,
+              onChanged: (_) => setState(() => _limit = _page),
+              decoration: const InputDecoration(
+                labelText: 'Search',
+                hintText: 'Words from a title, note or tag',
+                prefixIcon: Icon(Icons.search_rounded),
+              ),
+            ),
+            top: 12,
+          ),
+        SliverToBoxAdapter(
+          child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Card(
-                  child: TaskTile(task: visible[index], now: _now, onToggle: _toggle, onDelete: _delete),
+              constraints: const BoxConstraints(maxWidth: contentWidth + 36),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+                child: Row(
+                  children: [
+                    for (final v in TaskView.values)
+                      ChoiceChip(
+                        label: v == TaskView.overdue && overdue > 0
+                            ? Text.rich(
+                                TextSpan(
+                                  text: '${v.label} ',
+                                  children: [TextSpan(text: '$overdue', style: monoStyle(12))],
+                                ),
+                              )
+                            : Text(v.label),
+                        selected: view == v,
+                        onSelected: (_) => widget.view.value = v,
+                      ),
+                  ],
                 ),
               ),
             ),
           ),
         ),
-        if (shown.length > _limit)
-          _box(OutlinedButton(onPressed: () => setState(() => _limit += _page), child: const Text('Show more'))),
+        if (narrowed || rows.isEmpty || rows.length > _limit)
+          _box(
+            Semantics(
+              liveRegion: true,
+              child: Text(switch (rows) {
+                [] when narrowed => 'No tasks match. Try other words or clear the filters.',
+                [] => _emptyText(view),
+                _ when rows.length > _limit => 'Showing the first $_limit of ${plural(shown.length, 'task')}',
+                _ => plural(shown.length, 'task'),
+              }, style: Theme.of(context).textTheme.bodySmall!.copyWith(fontSize: 15)),
+            ),
+            top: 8,
+          ),
+        SliverList.builder(
+          itemCount: visible.length,
+          findChildIndexCallback: (key) => keys[key],
+          itemBuilder: (_, index) => switch (visible[index]) {
+            _GroupRow(:final label, :final count, :final isLate) => Centered(
+              key: ValueKey('group $label'),
+              child: _GroupTitle(label: label, count: count, isLate: isLate),
+            ),
+            _TaskRow(:final task, :final showsTimeOnly) => Centered(
+              key: ValueKey(task.id),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: TaskTile(task: task, now: _now, showsTimeOnly: showsTimeOnly),
+              ),
+            ),
+          },
+        ),
+        if (rows.length > _limit)
+          _box(
+            OutlinedButton(onPressed: () => setState(() => _limit += _page), child: const Text('Show more')),
+            top: 14,
+          ),
+        SliverPadding(padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom)),
       ],
     );
   }
 
-  Widget _box(Widget child) => SliverToBoxAdapter(
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: Padding(padding: const EdgeInsets.all(16), child: child),
+  String _emptyText(TaskView view) => switch (view) {
+    TaskView.today => 'Nothing due today. Use the plus button to add a task.',
+    TaskView.upcoming => 'Nothing due in the week ahead.',
+    TaskView.overdue => 'Nothing is overdue.',
+    TaskView.all => 'No open tasks. Use the plus button to add one.',
+    TaskView.completed => 'Finished tasks show up here.',
+  };
+
+  Widget _box(Widget child, {double top = 0}) => SliverToBoxAdapter(
+    child: Centered(
+      child: Padding(
+        padding: EdgeInsets.only(top: top),
+        child: child,
       ),
     ),
   );
+}
+
+class _GroupTitle extends StatelessWidget {
+  const _GroupTitle({required this.label, required this.count, required this.isLate});
+  final String label;
+  final int count;
+  final bool isLate;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, left: 2),
+      child: Semantics(
+        header: true,
+        child: Text.rich(
+          TextSpan(
+            text: '$label ',
+            children: [
+              TextSpan(
+                text: '$count',
+                style: monoStyle(14, color: isLate ? p.bad : p.ink2),
+              ),
+            ],
+          ),
+          style: Theme.of(context).textTheme.titleSmall!.copyWith(color: isLate ? p.bad : null),
+        ),
+      ),
+    );
+  }
 }
 
 class FilterSheet extends StatefulWidget {
@@ -250,7 +309,7 @@ class _FilterSheetState extends State<FilterSheet> {
         ),
       ),
       if (value != null)
-        IconButton(tooltip: 'Clear: $label', onPressed: () => onChanged(null), icon: const Icon(Icons.clear)),
+        IconButton(tooltip: 'Clear: $label', onPressed: () => onChanged(null), icon: const Icon(Icons.close_rounded)),
     ],
   );
 
@@ -338,7 +397,7 @@ class _FilterSheetState extends State<FilterSheet> {
     ];
     return SafeArea(
       child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(18, 0, 18, 16 + MediaQuery.viewInsetsOf(context).bottom),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,

@@ -351,8 +351,50 @@ class ReminderCenter extends ChangeNotifier {
   Future<bool> snooze(AppNotification item, Json until) =>
       _act(item, () => store.api.post('/api/notifications/${item.id}/snooze', until));
 
-  Future<bool> dismiss(AppNotification item) =>
-      _act(item, () => store.api.post('/api/notifications/${item.id}/dismiss'));
+  Future<bool> dismiss(AppNotification item) => _act(item, () => _dismissOnServer(item));
+
+  Future<void> dismissAll() async {
+    try {
+      while (!_closed) {
+        final shown = [
+          for (final n in notifications)
+            if (n.channels.inApp) n,
+        ];
+        if (shown.isEmpty) {
+          if (!hasMore) break;
+          final before = notifications.length;
+          await (notifications.isEmpty ? _load() : loadOlder());
+          if (notifications.length == before) break;
+        }
+        for (final item in shown) {
+          await _dismissOnServer(item);
+          if (_closed) return;
+          _remove(item);
+        }
+      }
+    } on ApiException catch (e) {
+      error = e.message;
+      if (!_closed) notifyListeners();
+      return;
+    }
+    if (!_closed) await refresh();
+  }
+
+  Future<void> _dismissOnServer(AppNotification item) async {
+    try {
+      await store.api.post('/api/notifications/${item.id}/dismiss');
+    } on ApiException catch (e) {
+      if (e.status != 404) rethrow;
+    }
+  }
+
+  void _remove(AppNotification item) {
+    notifications = [
+      for (final n in notifications)
+        if (n.id != item.id) n,
+    ];
+    notifyListeners();
+  }
 
   Future<bool> _act(AppNotification item, Future<void> Function() request) async {
     try {
@@ -365,11 +407,7 @@ class ReminderCenter extends ChangeNotifier {
       }
     }
     if (_closed) return true;
-    notifications = [
-      for (final n in notifications)
-        if (n.id != item.id) n,
-    ];
-    notifyListeners();
+    _remove(item);
     await refresh();
     return true;
   }

@@ -5,6 +5,7 @@ import '../data/session.dart';
 import '../data/store.dart';
 import 'auth_screens.dart';
 import 'shell.dart';
+import 'theme.dart';
 
 class SessionScope extends InheritedNotifier<Session> {
   const SessionScope({super.key, required Session session, required super.child}) : super(notifier: session);
@@ -23,24 +24,6 @@ class RemindersScope extends InheritedNotifier<ReminderCenter> {
 
   static ReminderCenter of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<RemindersScope>()!.notifier!;
-}
-
-ThemeData buildTheme(Brightness brightness) {
-  final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF4F46E5), brightness: brightness);
-  return ThemeData(
-    colorScheme: scheme,
-    scaffoldBackgroundColor: scheme.surfaceContainerLowest,
-    inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder(), isDense: true),
-    cardTheme: CardThemeData(
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      color: scheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: scheme.outlineVariant),
-      ),
-    ),
-  );
 }
 
 class TapsApp extends StatelessWidget {

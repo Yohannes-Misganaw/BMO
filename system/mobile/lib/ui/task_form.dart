@@ -3,14 +3,18 @@ import 'package:flutter/services.dart';
 
 import '../data/draft.dart';
 import '../data/models.dart';
+import '../data/reasons.dart';
 import '../data/views.dart';
 import '../format.dart';
 import 'app.dart';
 import 'kit.dart';
+import 'theme.dart';
 
 const _maxSteps = 100;
 const _pinned = [(90.0, 'Always high'), (55.0, 'Always medium'), (20.0, 'Always low')];
 const _units = {'day': ('Daily', 'days'), 'week': ('Weekly', 'weeks'), 'month': ('Monthly', 'months')};
+
+typedef Suggestion = ({String said, double score, bool usedRules});
 
 Future<TaskDraft?> openTaskForm(
   BuildContext context, {
@@ -18,20 +22,29 @@ Future<TaskDraft?> openTaskForm(
   required TaskDraft initial,
   bool isNew = true,
   String? notice,
+  Suggestion? suggestion,
 }) => Navigator.push(
   context,
   MaterialPageRoute<TaskDraft>(
     fullscreenDialog: true,
-    builder: (_) => TaskForm(title: title, initial: initial, isNew: isNew, notice: notice),
+    builder: (_) => TaskForm(title: title, initial: initial, isNew: isNew, notice: notice, suggestion: suggestion),
   ),
 );
 
 class TaskForm extends StatefulWidget {
-  const TaskForm({super.key, required this.title, required this.initial, required this.isNew, this.notice});
+  const TaskForm({
+    super.key,
+    required this.title,
+    required this.initial,
+    required this.isNew,
+    this.notice,
+    this.suggestion,
+  });
   final String title;
   final TaskDraft initial;
   final bool isNew;
   final String? notice;
+  final Suggestion? suggestion;
 
   @override
   State<TaskForm> createState() => _TaskFormState();
@@ -50,7 +63,16 @@ class _TaskFormState extends State<TaskForm> {
   late int _importance = widget.initial.importance;
   late double? _priority = widget.initial.priorityScore;
   late String? _unit = widget.initial.recurrence?.unit;
+  late bool _showsAll = widget.suggestion == null;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final c in [_title, _description, _estimate, _tags]) {
+      c.addListener(() => setState(() {}));
+    }
+  }
 
   @override
   void dispose() {
@@ -81,7 +103,10 @@ class _TaskFormState extends State<TaskForm> {
 
   void _save() {
     setState(() => _error = null);
-    if (!_form.currentState!.validate()) return;
+    if (!_form.currentState!.validate()) {
+      setState(() => _error = 'Some details need another look.');
+      return;
+    }
     final dueChanged = widget.isNew || _dueAt != widget.initial.dueAt;
     if (_dueAt != null && dueChanged && _dueAt!.isBefore(DateTime.now())) {
       setState(() => _error = 'The due date is in the past. Pick a later one, or leave it empty.');
@@ -128,151 +153,320 @@ class _TaskFormState extends State<TaskForm> {
     return number == null || number < min || number > max ? 'Between $min and $max' : null;
   };
 
+  int? get _minutes => int.tryParse(_estimate.text);
+
+  InputDecoration _decoration(String label, {bool isFilled = false, String? helper, bool isLong = false}) {
+    if (widget.suggestion == null || !isFilled) {
+      return InputDecoration(labelText: label, helperText: helper, alignLabelWithHint: isLong);
+    }
+    final good = Palette.of(context).good;
+    return InputDecoration(
+      labelText: label,
+      helperText: helper,
+      alignLabelWithHint: isLong,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: good, width: 1.5),
+      ),
+      suffixIcon: Icon(Icons.auto_awesome_outlined, size: 18, color: good, semanticLabel: 'Filled in by TaPS'),
+      suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final store = StoreScope.of(context);
-    final digits = [FilteringTextInputFormatter.digitsOnly];
-    final knownCategory = _categoryId == autoCategory || store.categories.any((c) => c.id == _categoryId);
-    final initialScore = widget.initial.priorityScore;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: FilledButton(onPressed: _save, child: const Text('Save')),
+    final suggestion = widget.suggestion;
+    final essentials = _essentials(context);
+    return SubPage(
+      title: widget.title,
+      leading: const CloseRoundButton(),
+      maxWidth: 640,
+      bottom: Row(
+        children: [
+          if (!_showsAll) ...[
+            Expanded(
+              flex: 2,
+              child: OutlinedButton(
+                onPressed: () => setState(() => _showsAll = true),
+                child: const Text('More fields', textAlign: TextAlign.center),
+              ),
+            ),
+            const SizedBox(width: 10),
+          ],
+          Expanded(
+            flex: 3,
+            child: FilledButton(
+              onPressed: _save,
+              child: const Text('Save task', textAlign: TextAlign.center),
+            ),
           ),
         ],
       ),
-      body: Form(
+      child: Form(
         key: _form,
         child: PageBody(
           maxWidth: 640,
           children: [
+            if (suggestion != null) _Said(suggestion.said),
             if (widget.notice case final notice?) Callout(text: notice),
-            if (_error case final error?)
-              Semantics(
-                liveRegion: true,
-                child: Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-              ),
-            TextFormField(
-              controller: _title,
-              decoration: const InputDecoration(labelText: 'Title'),
-              maxLength: 200,
-              autofocus: widget.isNew && widget.initial.title.isEmpty,
-              validator: (value) => value == null || value.trim().isEmpty ? 'Give the task a title' : null,
-            ),
-            TextFormField(
-              controller: _description,
-              decoration: const InputDecoration(labelText: 'Description (optional)', alignLabelWithHint: true),
-              minLines: 2,
-              maxLines: 6,
-              maxLength: 5000,
-              buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _pickDue,
-                    icon: const Icon(Icons.event),
-                    label: Text(_dueAt == null ? 'Set a due date' : 'Due ${formatDateTime(_dueAt!)}'),
-                  ),
-                ),
-                if (_dueAt != null)
-                  IconButton(
-                    tooltip: 'Remove the due date',
-                    onPressed: () => setState(() => _dueAt = null),
-                    icon: const Icon(Icons.clear),
-                  ),
-              ],
-            ),
-            TextFormField(
-              controller: _estimate,
-              decoration: const InputDecoration(labelText: 'Estimate in minutes (optional)'),
-              keyboardType: TextInputType.number,
-              inputFormatters: digits,
-              validator: _whole(1, 60000, optional: true),
-            ),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: knownCategory ? _categoryId : null,
-              decoration: const InputDecoration(labelText: 'Category'),
-              items: [
-                if (widget.isNew) const DropdownMenuItem(value: autoCategory, child: Text('Let TaPS choose')),
-                for (final c in store.categories) DropdownMenuItem(value: c.id, child: Text(c.name)),
-              ],
-              validator: (value) => value == null ? 'Choose a category' : null,
-              onChanged: (value) => setState(() => _categoryId = value!),
-            ),
-            DropdownButtonFormField<int>(
-              isExpanded: true,
-              initialValue: _importance,
-              decoration: const InputDecoration(labelText: 'Importance'),
-              items: [
-                for (final (index, label) in importanceLabels.indexed)
-                  DropdownMenuItem(value: index + 1, child: Text(label)),
-              ],
-              onChanged: (value) => setState(() => _importance = value!),
-            ),
-            DropdownButtonFormField<double?>(
-              isExpanded: true,
-              initialValue: _priority,
-              decoration: const InputDecoration(labelText: 'Priority'),
-              items: [
-                const DropdownMenuItem(child: Text('Automatic')),
-                if (initialScore != null && !_pinned.any((p) => p.$1 == initialScore))
-                  DropdownMenuItem(
-                    value: initialScore,
-                    child: Text('${PriorityLevel.of(initialScore).label} (${initialScore.round()})'),
-                  ),
-                for (final (score, label) in _pinned) DropdownMenuItem(value: score, child: Text(label)),
-              ],
-              onChanged: (value) => setState(() => _priority = value),
-            ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String?>(
-                    isExpanded: true,
-                    initialValue: _unit,
-                    decoration: const InputDecoration(labelText: 'Repeat'),
-                    items: [
-                      const DropdownMenuItem(child: Text('Does not repeat')),
-                      for (final MapEntry(key: unit, value: (label, _)) in _units.entries)
-                        DropdownMenuItem(value: unit, child: Text(label)),
+            if (_error case final error?) StatusLine((text: error, isError: true)),
+            if (suggestion == null)
+              ...essentials
+            else
+              Panel(
+                title: 'Here is what I understood',
+                description: suggestion.usedRules
+                    ? 'Read with basic rules, without AI. Check the details.'
+                    : 'Change anything before you save it.',
+                isGlass: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (index, field) in essentials.indexed) ...[
+                      if (index > 0) const SizedBox(height: 14),
+                      field,
                     ],
-                    onChanged: (value) => setState(() => _unit = value),
-                  ),
+                  ],
                 ),
-                if (_unit != null) ...[
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 130,
-                    child: TextFormField(
-                      controller: _interval,
-                      decoration: InputDecoration(labelText: 'Every … ${_units[_unit]!.$2}'),
-                      keyboardType: TextInputType.number,
-                      inputFormatters: digits,
-                      validator: _whole(1, 365),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            if (widget.isNew)
-              TextFormField(
-                controller: _steps,
-                decoration: const InputDecoration(
-                  labelText: 'Steps (one per line, optional)',
-                  alignLabelWithHint: true,
-                ),
-                minLines: 2,
-                maxLines: 8,
               ),
-            TagField(controller: _tags, known: tagsByUse(store.tasks.values)),
+            if (suggestion != null) _expected(suggestion.score),
+            if (_showsAll) ..._others(context),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _expected(double predicted) {
+    final p = Palette.of(context);
+    final initial = widget.initial;
+    final isStale =
+        _dueAt != initial.dueAt ||
+        _importance != initial.importance ||
+        _minutes != initial.estimatedMinutes ||
+        _categoryId != initial.categoryId;
+    final score = _priority ?? predicted;
+    final reason = _priority != null
+        ? 'You chose this priority, so TaPS leaves it alone.'
+        : isStale
+        ? 'You changed the details, so the score is worked out again when you save.'
+        : priorityReason(dueAt: _dueAt, importance: _importance, minutes: _minutes, now: DateTime.now());
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: p.goodSoft, borderRadius: BorderRadius.circular(26)),
+        child: Row(
+          children: [
+            ExcludeSemantics(
+              child: Text('${score.round()}', style: monoStyle(28, color: p.good)),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  text: 'Expected priority: ${PriorityLevel.of(score).label.toLowerCase()}. ',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  children: [
+                    TextSpan(
+                      text: reason,
+                      style: const TextStyle(fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+                semanticsLabel:
+                    'Expected priority: ${PriorityLevel.of(score).label.toLowerCase()}, ${score.round()} of 100. $reason',
+                style: TextStyle(color: p.good),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _essentials(BuildContext context) {
+    final store = StoreScope.of(context);
+    final initial = widget.initial;
+    final isDueFilled = widget.suggestion != null && _dueAt != null && _dueAt == initial.dueAt;
+    final knownCategory = _categoryId == autoCategory || store.categories.any((c) => c.id == _categoryId);
+    return [
+      TextFormField(
+        controller: _title,
+        decoration: _decoration('Title', isFilled: _title.text == initial.title).copyWith(counterText: ''),
+        maxLength: 200,
+        minLines: 1,
+        maxLines: 3,
+        keyboardType: TextInputType.text,
+        autofocus: widget.isNew && initial.title.isEmpty,
+        validator: (value) => value == null || value.trim().isEmpty ? 'Give the task a title' : null,
+      ),
+      Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              excludeSemantics: true,
+              onTap: _pickDue,
+              label: _dueAt == null
+                  ? 'Set a due date'
+                  : 'Due ${formatDateTime(_dueAt!)}${isDueFilled ? ', filled in by TaPS' : ''}',
+              child: InkWell(
+                onTap: _pickDue,
+                borderRadius: BorderRadius.circular(16),
+                child: InputDecorator(
+                  isEmpty: _dueAt == null,
+                  decoration: isDueFilled
+                      ? _decoration('Due', isFilled: true)
+                      : _decoration('Due').copyWith(
+                          hintText: 'Set a due date',
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
+                          suffixIcon: const Icon(Icons.event_rounded, size: 20),
+                        ),
+                  child: _dueAt == null ? null : Text(formatDateTime(_dueAt!), style: monoStyle(15)),
+                ),
+              ),
+            ),
+          ),
+          if (_dueAt != null)
+            IconButton(
+              tooltip: 'Remove the due date',
+              onPressed: () => setState(() => _dueAt = null),
+              icon: const Icon(Icons.close_rounded),
+            ),
+        ],
+      ),
+      TextFormField(
+        controller: _estimate,
+        decoration: _decoration(
+          'Length in minutes',
+          isFilled: _minutes != null && _minutes == initial.estimatedMinutes,
+          helper: (_minutes ?? 0) < 60 ? null : formatMinutes(_minutes),
+        ),
+        style: monoStyle(15),
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        validator: _whole(1, 60000, optional: true),
+      ),
+      DropdownButtonFormField<String>(
+        isExpanded: true,
+        initialValue: knownCategory ? _categoryId : null,
+        decoration: _decoration('Category', isFilled: _categoryId == initial.categoryId),
+        items: [
+          if (widget.isNew) const DropdownMenuItem(value: autoCategory, child: Text('Let TaPS choose')),
+          for (final c in store.categories)
+            DropdownMenuItem(
+              value: c.id,
+              child: Text(c.name, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        validator: (value) => value == null ? 'Choose a category' : null,
+        onChanged: (value) => setState(() => _categoryId = value!),
+      ),
+      DropdownButtonFormField<int>(
+        isExpanded: true,
+        initialValue: _importance,
+        decoration: _decoration('Importance', isFilled: _importance == initial.importance),
+        items: [
+          for (final (index, label) in importanceLabels.indexed) DropdownMenuItem(value: index + 1, child: Text(label)),
+        ],
+        onChanged: (value) => setState(() => _importance = value!),
+      ),
+    ];
+  }
+
+  List<Widget> _others(BuildContext context) {
+    final initial = widget.initial;
+    final initialScore = initial.priorityScore;
+    return [
+      TextFormField(
+        controller: _description,
+        decoration: _decoration(
+          'Notes',
+          isLong: true,
+          isFilled: _description.text.trim().isNotEmpty && _description.text == initial.description,
+        ),
+        minLines: 2,
+        maxLines: 6,
+        maxLength: 5000,
+        buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+      ),
+      DropdownButtonFormField<double?>(
+        isExpanded: true,
+        initialValue: _priority,
+        decoration: _decoration('Priority'),
+        items: [
+          const DropdownMenuItem(child: Text('Automatic')),
+          if (initialScore != null && !_pinned.any((p) => p.$1 == initialScore))
+            DropdownMenuItem(
+              value: initialScore,
+              child: Text('${PriorityLevel.of(initialScore).label} (${initialScore.round()})'),
+            ),
+          for (final (score, label) in _pinned) DropdownMenuItem(value: score, child: Text(label)),
+        ],
+        onChanged: (value) => setState(() => _priority = value),
+      ),
+      DropdownButtonFormField<String?>(
+        isExpanded: true,
+        initialValue: _unit,
+        decoration: _decoration('Repeat'),
+        items: [
+          const DropdownMenuItem(child: Text('Does not repeat')),
+          for (final MapEntry(key: unit, value: (label, _)) in _units.entries)
+            DropdownMenuItem(value: unit, child: Text(label)),
+        ],
+        onChanged: (value) => setState(() => _unit = value),
+      ),
+      if (_unit != null)
+        TextFormField(
+          controller: _interval,
+          decoration: _decoration('Every … ${_units[_unit]!.$2}'),
+          style: monoStyle(15),
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          validator: _whole(1, 365),
+        ),
+      if (widget.isNew)
+        TextFormField(
+          controller: _steps,
+          decoration: _decoration('Steps, one per line', isLong: true),
+          minLines: 2,
+          maxLines: 8,
+        ),
+      TagField(
+        controller: _tags,
+        known: tagsByUse(StoreScope.of(context).tasks.values),
+        decoration: _decoration(
+          'Tags, separated by commas',
+          isFilled: _tags.text.isNotEmpty && _tags.text == initial.tags.join(', '),
+        ),
+      ),
+    ];
+  }
+}
+
+class _Said extends StatelessWidget {
+  const _Said(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 34),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          decoration: BoxDecoration(
+            color: p.ink,
+            borderRadius: const BorderRadius.all(Radius.circular(24)).copyWith(bottomRight: const Radius.circular(6)),
+          ),
+          child: Text(
+            text,
+            semanticsLabel: 'You wrote: $text',
+            style: TextStyle(color: p.onInk),
+          ),
         ),
       ),
     );
@@ -280,19 +474,17 @@ class _TaskFormState extends State<TaskForm> {
 }
 
 class TagField extends StatelessWidget {
-  const TagField({super.key, required this.controller, required this.known});
+  const TagField({super.key, required this.controller, required this.known, required this.decoration});
   final TextEditingController controller;
   final List<String> known;
+  final InputDecoration decoration;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TextFormField(
-          controller: controller,
-          decoration: const InputDecoration(labelText: 'Tags (comma separated)'),
-        ),
+        TextFormField(controller: controller, decoration: decoration),
         ListenableBuilder(
           listenable: controller,
           builder: (context, _) {

@@ -1,3 +1,6 @@
+import 'package:intl/intl.dart';
+import 'package:timezone/timezone.dart' as tz;
+
 import 'models.dart';
 import 'zoned.dart';
 
@@ -176,6 +179,43 @@ List<Task> selectTasks(
     final order = primary(a, b);
     return order != 0 ? order : _newestFirst(a, b);
   });
+}
+
+typedef TaskGroup = ({String label, bool isLate, List<Task> tasks});
+
+List<TaskGroup> groupTasks(
+  List<Task> tasks, {
+  required TaskView view,
+  required String timezone,
+  required DateTime now,
+}) {
+  if (view == TaskView.today) {
+    return [
+      for (final (label, isLate) in [('Overdue', true), ('Due today', false)])
+        if ([
+              for (final t in tasks)
+                if (t.isLate(now) == isLate) t,
+            ]
+            case final found when found.isNotEmpty)
+          (label: label, isLate: isLate, tasks: found),
+    ];
+  }
+  if (view != TaskView.upcoming) return [if (tasks.isNotEmpty) (label: '', isLate: false, tasks: tasks)];
+  final location = locationOf(timezone);
+  final name = DateFormat('EEEE, MMM d');
+  final days = <String, List<Task>>{};
+  for (final task in [...tasks]..sort(_compareBy(TaskSort.due, false))) {
+    days.putIfAbsent(name.format(tz.TZDateTime.from(task.dueAt!, location)), () => []).add(task);
+  }
+  return [for (final MapEntry(:key, :value) in days.entries) (label: key, isLate: false, tasks: value)];
+}
+
+List<Task> doneToday(Iterable<Task> tasks, String timezone, DateTime now) {
+  final today = startOfDay(now, timezone, 0);
+  return [
+    for (final t in tasks)
+      if (t.isCompleted && t.completedAt != null && !t.completedAt!.isBefore(today)) t,
+  ]..sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
 }
 
 typedef TaskCounts = ({int pending, int completedToday, int overdue, int upcoming});

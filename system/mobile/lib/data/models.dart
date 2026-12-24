@@ -54,6 +54,7 @@ class Task {
   late final List<String> tags = List<String>.from(json['tags'] as List);
   late final Recurrence? recurrence = Recurrence.from(json['recurrence']);
   late final List<Step> steps = [for (final s in objects(json['subtasks'])) Step(s)];
+  bool isLate(DateTime now) => !isCompleted && dueAt != null && dueAt!.isBefore(now);
   bool get aiPending => json['aiPending'] as bool? ?? false;
   late final Map<String, String> fieldTimes = Map<String, String>.from(json['fieldTimes'] as Map? ?? const {});
 
@@ -79,6 +80,10 @@ class User {
   String? get displayName => json['displayName'] as String?;
   String get name => displayName ?? username;
   String get timezone => json['timezone'] as String;
+  String get initials =>
+      [for (final word in name.trim().split(RegExp(r'\s+')).take(2)) String.fromCharCode(word.runes.first)]
+          .join()
+          .toUpperCase();
   String? get workStart => json['workStart'] as String?;
   String? get workEnd => json['workEnd'] as String?;
   String? get avatarUpdatedAt => json['avatarUpdatedAt'] as String?;
@@ -107,6 +112,7 @@ class AppNotification {
 
   String get id => json['id'] as String;
   Json get _task => Map<String, dynamic>.from(json['task'] as Map);
+  String get taskId => _task['id'] as String;
   String get title => _task['title'] as String;
   bool get taskDone => _task['isCompleted'] as bool;
   String get message => json['message'] as String;
