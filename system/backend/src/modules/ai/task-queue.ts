@@ -44,7 +44,7 @@ export class AiTaskQueue {
     let finished = 0;
     for (let n = 0; n < limit && !signal?.aborted; n += 1) {
       const item = await this.claim();
-      if (!item) break;
+      if (!item || signal?.aborted) break;
       if (await this.process(item)) finished += 1;
     }
     return finished;

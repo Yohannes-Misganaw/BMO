@@ -217,8 +217,7 @@ export class LocalStore {
     let position = this.cursor;
     let more = true;
     while ((more || this.outbox.length) && !this.closed) {
-      const account = accountOf(loadTokens());
-      if (account && account !== this.userId) return;
+      if (this.signedInElsewhere()) return;
       const batch = nextBatch(this.outbox);
       const response = await api<SyncResponse>("/api/sync", {
         method: "POST",
@@ -229,12 +228,17 @@ export class LocalStore {
           changes: batch.map((change) => ({ ...change, order: undefined, label: undefined })),
         }),
       });
-      if (this.closed) return;
+      if (this.closed || this.signedInElsewhere()) return;
       if (position === null || response.reset) response.tasks.forEach((t) => received.add(t.id));
       await this.accept(batch, response, received);
       position = response.cursor;
       more = response.hasMore;
     }
+  }
+
+  private signedInElsewhere(): boolean {
+    const account = accountOf(loadTokens());
+    return account !== null && account !== this.userId;
   }
 
   private async accept(batch: Change[], response: SyncResponse, received: Set<string>): Promise<void> {

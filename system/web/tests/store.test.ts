@@ -220,6 +220,13 @@ describe("staying in step", () => {
     expect(server.received).toEqual([]);
     expect(store.getSnapshot().pending).toBe(1);
     signedInAs(USER.id);
+    server.beforeAnswer = async () => {
+      server.beforeAnswer = null;
+      signedInAs("user-2");
+    };
+    await store.sync();
+    expect(store.getSnapshot().pending).toBe(1);
+    signedInAs(USER.id);
     await store.sync();
     await settled(store);
     expect(server.tasks.get("t")!.title).toBe("Private");

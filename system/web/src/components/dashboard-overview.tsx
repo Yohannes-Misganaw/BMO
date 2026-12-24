@@ -88,13 +88,13 @@ function useDailyPlan() {
   }, [online]);
 
   useEffect(() => {
-    if (!due || !sent || tried.current) return;
+    if (!due || !sent || !online || tried.current) return;
     const handle = setTimeout(() => {
       tried.current = true;
       void regenerate();
     }, 0);
     return () => clearTimeout(handle);
-  }, [due, sent, regenerate]);
+  }, [due, sent, online, regenerate]);
 
   return { data, generating, error, regenerate };
 }

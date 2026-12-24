@@ -120,7 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const changedElsewhere = (event: StorageEvent) => {
-      if (event.key === USER_KEY) setCurrentUser(rememberedUser());
+      if (event.key === USER_KEY || event.key === null) setCurrentUser(rememberedUser());
     };
     window.addEventListener("storage", changedElsewhere);
     return () => window.removeEventListener("storage", changedElsewhere);
