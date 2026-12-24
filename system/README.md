@@ -142,15 +142,17 @@ for each, using the OpenAI API or, without a key, rule-based wording.
 ### Weekly review, statistics and priority refresh
 
 - **Weekly review.** Once a week, at the user's chosen day and time (Sunday 18:00 by default), a background job
-  stores a review of the past seven days: finished, deferred and overdue tasks with a short summary and suggestions.
-  OpenAI writes the text when a key is set, otherwise rules do. If the AI service is down, the review holds only the
-  numbers. An account gets its first review at the first slot after it was created.
+  stores a review: tasks finished and tasks deferred but still open in the past seven days, everything overdue now, and a
+  short summary with suggestions.
+  OpenAI writes the text when a key is set, otherwise rules do. If the AI service is down, the review keeps its
+  numbers and task lists without the text. An account gets its first review at the first slot after it was created.
 - **Statistics.** Days follow the user's time zone. A category's rate is finished tasks out of those finished or due in
   the period. A task counts as deferred when its due date moves later while it is open.
 - **Priority refresh.** Every five minutes the backend re-scores open tasks that were last scored over an hour ago, so
   scores rise as deadlines approach. Scores set by hand are left alone, and re-scoring does not re-plan reminders.
-- `POST /ai/evaluate` returns a proposal. To accept it, send the values to `PATCH /tasks/:id` with
-  `"fromEvaluation": true`, which records them as AI values rather than manual overrides.
+- `POST /ai/evaluate` returns a proposal. To accept it, send its `categoryId` and `importance` to
+  `PATCH /tasks/:id` with `"fromEvaluation": true`. That records them as AI values rather than manual overrides and
+  recalculates the score.
 
 ### Reminders and notifications (FR-119, FR-129–FR-131)
 

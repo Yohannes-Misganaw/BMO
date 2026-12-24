@@ -75,7 +75,7 @@ export function DashboardOverview({
         >
           <span className="min-w-0">
             <span className="font-semibold text-indigo-900">Your weekly review is ready.</span>{" "}
-            <span className="text-indigo-900">{data.weeklyReview.summary}</span>
+            <span className="text-indigo-900">{data.weeklyReview.summary ?? data.weeklyReview.notice}</span>
           </span>
           <span className="shrink-0 font-medium text-indigo-700">Read it</span>
         </Link>

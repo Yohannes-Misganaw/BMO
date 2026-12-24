@@ -36,7 +36,7 @@ def _suggestions(request: WeeklyReviewRequest) -> list[str]:
             found.append(f"Start “{longest.title}” early, since it is {effort_phrase(longest.estimated_minutes)}.")
     if request.deferred:
         found.append(f"Decide whether “{request.deferred[0]}” still matters, or break it into smaller steps.")
-    return found or ["Your next seven days are clear, so add the tasks you want to get ahead on."]
+    return found or ["Nothing is due in the next seven days, so pick a task you want to get ahead on."]
 
 
 def weekly_review_with_rules(request: WeeklyReviewRequest) -> WeeklyReviewResponse:

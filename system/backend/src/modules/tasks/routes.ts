@@ -35,7 +35,15 @@ const updateSchema = createSchema
     isCompleted: z.boolean().optional(),
     fromEvaluation: z.boolean().optional(),
   })
-  .refine((v) => Object.keys(v).some((key) => key !== "fromEvaluation"), "At least one field is required");
+  .refine((v) => Object.keys(v).some((key) => key !== "fromEvaluation"), "At least one field is required")
+  .refine((v) => !v.fromEvaluation || (v.categoryId !== undefined && v.importance !== undefined), {
+    path: ["fromEvaluation"],
+    message: "Accepting an evaluation needs its category and importance",
+  })
+  .refine((v) => !v.fromEvaluation || v.priorityScore === undefined, {
+    path: ["priorityScore"],
+    message: "The score of an accepted evaluation is recalculated, so leave it out",
+  });
 
 const booleanString = z.enum(["true", "false"]).transform((v) => v === "true");
 

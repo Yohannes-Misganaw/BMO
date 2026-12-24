@@ -1,4 +1,4 @@
-import type { Db } from "../../db/pool.js";
+import { type Db, type Queryable, withTransaction } from "../../db/pool.js";
 import { type AiClient, AiUnavailableError, type WeeklyReviewRequest } from "../ai/client.js";
 import type { AiQuota } from "../ai/quota.js";
 
@@ -53,7 +53,14 @@ export class WeeklyReviewService {
   ) {}
 
   async generateDue(batchSize: number): Promise<number> {
-    const due = await this.db.query<DueUser>(
+    return withTransaction(this.db, async (tx) => {
+      const lock = await tx.query<{ held: boolean }>("SELECT pg_try_advisory_xact_lock(hashtext('taps.weekly-reviews')) AS held");
+      return lock.rows[0]!.held ? this.generateFor(await this.findDue(tx, batchSize)) : 0;
+    });
+  }
+
+  private async findDue(q: Queryable, batchSize: number): Promise<DueUser[]> {
+    const due = await q.query<DueUser>(
       `SELECT u.user_id, u.timezone
        FROM users u
        JOIN notification_preferences p ON p.user_id = u.user_id
@@ -66,8 +73,12 @@ export class WeeklyReviewService {
        LIMIT $1`,
       [batchSize],
     );
+    return due.rows;
+  }
+
+  private async generateFor(users: DueUser[]): Promise<number> {
     let generated = 0;
-    for (const user of due.rows) {
+    for (const user of users) {
       try {
         await this.generate(user.user_id, user.timezone);
         generated += 1;

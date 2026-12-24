@@ -59,6 +59,7 @@ describe("deferrals", () => {
     expect(await deferrals()).toBe(1);
     await patch(task.id, { isCompleted: true }).expect(200);
     await patch(task.id, { dueAt: at(5 * DAY_MS) }).expect(200);
+    await patch(task.id, { isCompleted: false, dueAt: at(6 * DAY_MS) }).expect(200);
     expect(await deferrals()).toBe(1);
   });
 });
@@ -103,18 +104,22 @@ describe("weekly review", () => {
 
   it("follows the day and time in the preferences, in the user's time zone", async () => {
     await joined(20);
-    const local = await ctx.db.query<{ dow: number; earlier: string; later: string }>(
-      `SELECT extract(dow FROM l)::int AS dow, to_char(l - interval '1 minute', 'HH24:MI') AS earlier,
-              to_char(l + interval '2 minutes', 'HH24:MI') AS later
-       FROM (SELECT now() AT TIME ZONE 'Africa/Addis_Ababa' AS l) x`,
+    const slots = await ctx.db.query<{ day: number; time: string }>(
+      `SELECT extract(dow FROM at)::int AS day, to_char(at, 'HH24:MI') AS time
+       FROM (SELECT now() AT TIME ZONE 'Africa/Addis_Ababa' + make_interval(mins => m) AS at
+             FROM unnest(ARRAY[-1, 2]) WITH ORDINALITY AS x(m, n) ORDER BY n) s`,
     );
-    const { dow, earlier, later } = local.rows[0]!;
+    const [earlier, later] = slots.rows as [{ day: number; time: string }, { day: number; time: string }];
     await ctx.db.query(
       `INSERT INTO recommendations (user_id, type, content, generated_at) VALUES ($1, 'weekly', '{}', now() - interval '2 days')`,
       [userId],
     );
-    const setTime = (weeklyReviewTime: string) =>
-      request(ctx.app).patch("/api/preferences").set(auth()).send({ weeklyReviewDay: dow, weeklyReviewTime }).expect(200);
+    const setTime = ({ day, time }: { day: number; time: string }) =>
+      request(ctx.app)
+        .patch("/api/preferences")
+        .set(auth())
+        .send({ weeklyReviewDay: day, weeklyReviewTime: time })
+        .expect(200);
     await setTime(later);
     expect(await weekly.generateDue(10)).toBe(0);
     await setTime(earlier);
@@ -122,6 +127,13 @@ describe("weekly review", () => {
 
     await ctx.db.query("UPDATE recommendations SET generated_at = generated_at - interval '1 hour'");
     expect(await weekly.generateDue(10)).toBe(0);
+  });
+
+  it("is generated once when two backends look for due reviews together", async () => {
+    await joined(20);
+    const counts = await Promise.all([weekly.generateDue(10), weekly.generateDue(10), weekly.generateDue(10)]);
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(1);
+    expect((await ctx.db.query("SELECT 1 FROM recommendations WHERE type = 'weekly'")).rowCount).toBe(1);
   });
 
   it("keeps the numbers when the AI service is down", async () => {
@@ -219,6 +231,14 @@ describe("re-evaluation", () => {
       priorityScore: 77,
       importance: 5,
     });
+  });
+
+  it("accepts an evaluation only with its category and importance, and never with a fixed score", async () => {
+    const task = await addTask({ title: "Mine", priorityScore: 5 });
+    const { categoryId } = task;
+    await patch(task.id, { title: "New", fromEvaluation: true }).expect(400);
+    await patch(task.id, { categoryId, importance: 4, priorityScore: 60, fromEvaluation: true }).expect(400);
+    expect((await get(`/api/tasks/${task.id}`)).body.task).toMatchObject({ title: "Mine", priorityOverridden: true });
   });
 
   it("keeps a manual priority and category through ordinary edits", async () => {

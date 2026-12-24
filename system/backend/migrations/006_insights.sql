@@ -21,7 +21,7 @@ END
 $$;
 
 CREATE TRIGGER tasks_log_deferral AFTER UPDATE OF due_at ON tasks
-  FOR EACH ROW WHEN (NOT NEW.is_completed AND NEW.due_at > OLD.due_at)
+  FOR EACH ROW WHEN (NOT OLD.is_completed AND NOT NEW.is_completed AND NEW.due_at > OLD.due_at)
   EXECUTE FUNCTION taps_tasks_log_deferral();
 
 ALTER TABLE tasks ADD COLUMN scored_at TIMESTAMPTZ NOT NULL DEFAULT now();

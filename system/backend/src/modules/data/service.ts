@@ -94,7 +94,7 @@ export class DataService {
           series_id: place.seriesId,
           occurrence_index: place.occurrence,
           created_at: task.createdAt ?? now.toISOString(),
-          scored_at: task.priorityScore == null ? new Date(0).toISOString() : now.toISOString(),
+          scored_at: task.priorityOverridden ? now.toISOString() : new Date(0).toISOString(),
         };
       });
       await tx.query(

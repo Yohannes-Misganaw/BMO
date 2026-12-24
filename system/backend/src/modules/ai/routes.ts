@@ -85,8 +85,8 @@ export function aiRoutes(db: Db, ai: AiClient, tasks: TaskService, quota: AiQuot
       });
       res.json({ proposal });
     } catch (error) {
-      await quota.refund(logId);
       if (error instanceof AiUnavailableError) {
+        await quota.refund(logId);
         throw new HttpError(503, "ai_unavailable", "Re-evaluation is temporarily unavailable. Nothing was changed.");
       }
       throw error;

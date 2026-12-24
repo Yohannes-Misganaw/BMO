@@ -42,7 +42,11 @@ export function StatsPanel() {
         setStats(res.stats);
         setError(null);
       })
-      .catch((err: Error) => active && setError(err.message));
+      .catch((err: Error) => {
+        if (!active) return;
+        setStats(null);
+        setError(err.message);
+      });
     return () => {
       active = false;
     };
