@@ -6,9 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
+    "idb": "^8.0.4",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -20,8 +23,10 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "fake-indexeddb": "^6.2.9",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@11.2.2"
 }

@@ -30,6 +30,8 @@ export type Task = {
   seriesId: string | null;
   occurrenceIndex: number;
   subtasks: Subtask[];
+  aiPending: boolean;
+  fieldTimes: Record<string, string>;
   createdAt: string;
   updatedAt: string;
 };
@@ -55,6 +57,8 @@ export type Suggestion = {
 };
 
 export type AuthResponse = { user: User; accessToken: string; refreshToken: string; expiresIn: number };
+
+export type Proposal = Pick<Suggestion, "categoryId" | "categoryName" | "importance" | "priorityScore" | "source">;
 
 export type TaskView = "today" | "upcoming" | "overdue" | "all" | "completed";
 

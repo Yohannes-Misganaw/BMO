@@ -9,6 +9,7 @@ import {
   StatusLine,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useLocalData } from "@/lib/local/context";
 import type { Category, CategoryOverride, Channels, Preferences } from "@/lib/types";
 
 const CHANNEL_LABELS: { key: keyof Channels; label: string; hint: string }[] = [
@@ -347,20 +348,16 @@ function OverrideRow({
 export function NotificationSettings() {
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const [overrides, setOverrides] = useState<CategoryOverride[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const { categories } = useLocalData();
   const [version, setVersion] = useState(0);
   const [status, setStatus] = useState<Status>(null);
   const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
-    Promise.all([
-      api<{ preferences: Preferences; categoryOverrides: CategoryOverride[] }>("/api/preferences"),
-      api<{ categories: Category[] }>("/api/categories"),
-    ])
-      .then(([p, c]) => {
+    api<{ preferences: Preferences; categoryOverrides: CategoryOverride[] }>("/api/preferences")
+      .then((p) => {
         setPrefs(p.preferences);
         setOverrides(p.categoryOverrides);
-        setCategories(c.categories);
       })
       .catch((err: Error) => setStatus({ kind: "error", text: err.message }));
   }, []);

@@ -1,5 +1,7 @@
 import { type Db, type DbClient, withTransaction } from "../../db/pool.js";
 import { badRequest, notFound } from "../../lib/errors.js";
+import { type Edit, judge, type Overwritten, stampAfter } from "../sync/fields.js";
+import type { FieldTimes } from "./service.js";
 
 export const MAX_SUBTASKS = 100;
 
@@ -78,12 +80,116 @@ export class SubtaskService {
     });
   }
 
-  private async lockTask(tx: DbClient, userId: string, taskId: string): Promise<void> {
-    const task = await tx.query("SELECT 1 FROM tasks WHERE user_id = $1 AND task_id = $2 FOR UPDATE", [
+  async addExisting(userId: string, taskId: string, subtaskId: string, title: string): Promise<void> {
+    await withTransaction(this.db, async (tx) => {
+      await this.lockTask(tx, userId, taskId);
+      const inserted = await tx.query(
+        `INSERT INTO subtasks (task_id, subtask_id, title, sort_order)
+         SELECT $1, $2, $3, COALESCE(max(sort_order) + 1, 0) FROM subtasks WHERE task_id = $1
+         HAVING count(*) < $4
+         ON CONFLICT (subtask_id) DO NOTHING`,
+        [taskId, subtaskId, title, MAX_SUBTASKS],
+      );
+      if (!inserted.rowCount) {
+        const present = await tx.query("SELECT 1 FROM subtasks WHERE task_id = $1 AND subtask_id = $2", [taskId, subtaskId]);
+        if (!present.rowCount) throw badRequest(`A task can have at most ${MAX_SUBTASKS} steps`);
+      }
+      await this.touch(tx, taskId);
+    });
+  }
+
+  async merge(
+    userId: string,
+    taskId: string,
+    subtaskId: string,
+    fields: { title?: string; isCompleted?: boolean },
+    edit: Edit,
+  ): Promise<Overwritten[] | "gone"> {
+    return withTransaction(this.db, async (tx) => {
+      await this.lockTask(tx, userId, taskId);
+      const found = await tx.query<{ title: string; is_completed: boolean; field_times: FieldTimes }>(
+        "SELECT title, is_completed, field_times FROM subtasks WHERE task_id = $1 AND subtask_id = $2",
+        [taskId, subtaskId],
+      );
+      const step = found.rows[0];
+      if (!step) return "gone";
+      const current = { title: step.title, isCompleted: step.is_completed };
+      const accepted: { title?: string; isCompleted?: boolean } = {};
+      const stamps: FieldTimes = {};
+      const lost: Partial<typeof current> = {};
+      const accept = <K extends "title" | "isCompleted">(field: K) => {
+        const mine = fields[field];
+        if (mine === undefined) return;
+        const stored = step.field_times[field];
+        if (judge(stored, field, edit) !== "loses") {
+          accepted[field] = mine;
+          stamps[field] = stampAfter(stored, edit);
+        } else if (mine !== current[field]) {
+          Object.assign(lost, { [field]: mine });
+        }
+      };
+      accept("title");
+      accept("isCompleted");
+      if (Object.keys(accepted).length) {
+        await tx.query(
+          `UPDATE subtasks SET
+             title = COALESCE($3, title),
+             completed_at = CASE WHEN $4::boolean IS NULL OR $4 = is_completed THEN completed_at
+                                 WHEN $4 THEN $5::timestamptz END,
+             is_completed = COALESCE($4, is_completed),
+             field_times = field_times || $6::jsonb
+           WHERE task_id = $1 AND subtask_id = $2`,
+          [taskId, subtaskId, accepted.title ?? null, accepted.isCompleted ?? null, edit.at, JSON.stringify(stamps)],
+        );
+        await this.touch(tx, taskId);
+      }
+      return Object.keys(lost).length
+        ? [{ field: "step", winner: "other-device", kept: current, lost: { ...current, ...lost } }]
+        : [];
+    });
+  }
+
+  async removeIfPresent(userId: string, taskId: string, subtaskId: string): Promise<void> {
+    await withTransaction(this.db, async (tx) => {
+      await this.lockTask(tx, userId, taskId);
+      const removed = await tx.query("DELETE FROM subtasks WHERE task_id = $1 AND subtask_id = $2", [taskId, subtaskId]);
+      if (removed.rowCount) await this.touch(tx, taskId);
+    });
+  }
+
+  async arrange(userId: string, taskId: string, orderedIds: string[], edit: Edit): Promise<Overwritten[]> {
+    return withTransaction(this.db, async (tx) => {
+      const task = await this.lockTask(tx, userId, taskId);
+      const stored = task.field_times.stepOrder;
+      if (judge(stored, "stepOrder", edit) === "loses") {
+        return [{ field: "stepOrder", winner: "other-device", kept: null, lost: null }];
+      }
+      await tx.query(
+        `UPDATE subtasks s SET sort_order = o.position
+         FROM (
+           SELECT x.subtask_id,
+                  row_number() OVER (ORDER BY u.ord NULLS LAST, x.sort_order, x.created_at) - 1 AS position
+           FROM subtasks x LEFT JOIN unnest($2::uuid[]) WITH ORDINALITY AS u(id, ord) ON u.id = x.subtask_id
+           WHERE x.task_id = $1
+         ) o
+         WHERE s.subtask_id = o.subtask_id`,
+        [taskId, [...new Set(orderedIds)]],
+      );
+      await tx.query("UPDATE tasks SET field_times = field_times || $2::jsonb, updated_at = now() WHERE task_id = $1", [
+        taskId,
+        JSON.stringify({ stepOrder: stampAfter(stored, edit) }),
+      ]);
+      return [];
+    });
+  }
+
+  private async lockTask(tx: DbClient, userId: string, taskId: string): Promise<{ field_times: FieldTimes }> {
+    const task = await tx.query<{ field_times: FieldTimes }>("SELECT field_times FROM tasks WHERE user_id = $1 AND task_id = $2 FOR UPDATE", [
       userId,
       taskId,
     ]);
-    if (!task.rowCount) throw notFound("Task not found");
+    if (!task.rows[0]) throw notFound("Task not found");
+    return task.rows[0];
   }
 
   private async touch(tx: DbClient, taskId: string): Promise<void> {

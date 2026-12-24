@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Panel, Tile } from "@/components/ui";
-import { api } from "@/lib/api";
-import { formatLead } from "@/lib/format";
+import { cachedApi } from "@/lib/cached";
+import { formatDue, formatLead } from "@/lib/format";
 import type { Stats, StatsPeriod } from "@/lib/types";
 import { DailyBars } from "./daily-bars";
 
@@ -22,14 +22,16 @@ function comparison(stats: Stats): string {
 export function StatsPanel() {
   const [period, setPeriod] = useState<StatsPeriod>("week");
   const [stats, setStats] = useState<Stats | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    api<{ stats: Stats }>(`/api/insights/stats?period=${period}`)
+    cachedApi<{ stats: Stats }>(`/api/insights/stats?period=${period}`)
       .then((res) => {
         if (!active) return;
-        setStats(res.stats);
+        setStats(res.data.stats);
+        setSavedAt(res.savedAt);
         setError(null);
       })
       .catch((err: Error) => {
@@ -67,6 +69,7 @@ export function StatsPanel() {
       {!stats && !error && <p className="text-sm text-slate-500">Loading statistics…</p>}
       {stats && (
         <div className={`space-y-6 ${stats.period === period ? "" : "opacity-60"}`}>
+          {savedAt && <p className="text-sm text-amber-800">Offline. These numbers are from {formatDue(savedAt)}.</p>}
           {!stats.enoughHistory && (
             <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">
               You have less than a week of history. These numbers get more useful as you keep using TaPS.

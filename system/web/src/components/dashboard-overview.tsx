@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@/lib/api";
+import { cachedApi } from "@/lib/cached";
 import { formatDue, formatMinutes, isOverdue } from "@/lib/format";
+import { useLocalData } from "@/lib/local/context";
 import type { DashboardData, Task, TaskView } from "@/lib/types";
 import { FocusSettings } from "./focus-settings";
 
@@ -21,10 +24,10 @@ function Stat({
 }) {
   const body = (
     <>
-      <span className={`text-2xl font-semibold ${tone === "danger" && value > 0 ? "text-rose-600" : "text-slate-900"}`}>
+      <span className={`text-2xl font-semibold ${tone === "danger" && value > 0 ? "text-rose-700" : "text-slate-900"}`}>
         {value}
       </span>
-      <span className="mt-0.5 block text-xs text-slate-500">{label}</span>
+      <span className="mt-0.5 block text-xs text-slate-600">{label}</span>
     </>
   );
   const className = "rounded-xl border border-slate-200 bg-white px-4 py-3 text-left";
@@ -37,45 +40,99 @@ function Stat({
   );
 }
 
+function useDailyPlan() {
+  const { online } = useLocalData();
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const tried = useRef(false);
+
+  const regenerate = useCallback(async () => {
+    setGenerating(true);
+    try {
+      await api("/api/recommendations/daily", { method: "POST" });
+      setData((await cachedApi<DashboardData>("/api/dashboard")).data);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setGenerating(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const { data: fresh, savedAt } = await cachedApi<DashboardData>("/api/dashboard");
+        if (!active) return;
+        setData(fresh);
+        setError(null);
+        if (fresh.recommendationDue && !savedAt && !tried.current) {
+          tried.current = true;
+          await regenerate();
+        }
+      } catch (err) {
+        if (active) setError((err as Error).message);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [online, regenerate]);
+
+  return { data, generating, error, regenerate };
+}
+
 export function DashboardOverview({
-  data,
-  generating,
-  error,
-  onRegenerate,
+  counts,
+  upcoming,
+  anyDueSoon,
+  tasks,
   onToggle,
   onSelectView,
-  onPreferencesSaved,
 }: {
-  data: DashboardData;
-  generating: boolean;
-  error: string | null;
-  onRegenerate: () => void;
+  counts: { pending: number; completedToday: number; overdue: number; upcoming: number };
+  upcoming: Task[];
+  anyDueSoon: boolean;
+  tasks: ReadonlyMap<string, Task>;
   onToggle: (task: Task) => void;
   onSelectView: (view: TaskView) => void;
-  onPreferencesSaved: () => void;
 }) {
+  const { online } = useLocalData();
+  const { data, generating, error, regenerate } = useDailyPlan();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const rec = data.recommendation;
+  const rec = data?.recommendation ?? null;
+  const review = data?.weeklyReview ?? null;
+  const items = (rec?.items ?? []).flatMap(({ task, rationale }) => {
+    const current = tasks.get(task.id);
+    return current ? [{ task: current, rationale }] : [];
+  });
+  const outdated = rec !== null && rec.items.length === 0 && anyDueSoon;
+  const notice = outdated
+    ? `Your tasks changed after this plan was made. ${online ? "Refresh to plan them." : "Refresh once you are online."}`
+    : rec?.notice;
   const planned = rec ? formatMinutes(rec.plannedMinutes) : null;
   const budget = rec ? formatMinutes(rec.budgetMinutes) : null;
 
   return (
     <section aria-label="Overview" className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Pending" value={data.counts.pending} onClick={() => onSelectView("all")} />
-        <Stat label="Done today" value={data.counts.completedToday} />
-        <Stat label="Overdue" value={data.counts.overdue} tone="danger" onClick={() => onSelectView("overdue")} />
-        <Stat label="Upcoming" value={data.counts.upcoming} onClick={() => onSelectView("upcoming")} />
+        <Stat label="Pending" value={counts.pending} onClick={() => onSelectView("all")} />
+        <Stat label="Done today" value={counts.completedToday} />
+        <Stat label="Overdue" value={counts.overdue} tone="danger" onClick={() => onSelectView("overdue")} />
+        <Stat label="Upcoming" value={counts.upcoming} onClick={() => onSelectView("upcoming")} />
       </div>
 
-      {data.weeklyReview && !data.weeklyReview.readAt && (
+      {review && !review.readAt && (
         <Link
           href="/insights"
           className="flex items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm hover:border-indigo-300"
         >
           <span className="min-w-0">
             <span className="font-semibold text-indigo-900">Your weekly review is ready.</span>{" "}
-            <span className="text-indigo-900">{data.weeklyReview.summary ?? data.weeklyReview.notice}</span>
+            <span className="text-indigo-900">{review.summary ?? review.notice}</span>
           </span>
           <span className="shrink-0 font-medium text-indigo-700">Read it</span>
         </Link>
@@ -87,9 +144,9 @@ export function DashboardOverview({
             <div>
               <h2 className="text-sm font-semibold text-slate-900">Today’s focus</h2>
               {rec && (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-600">
                   Planned {generatedFormat.format(new Date(rec.generatedAt))}
-                  {rec.items.length > 0 && planned && budget && ` · ${planned} of your ${budget}`}
+                  {items.length > 0 && planned && budget && ` · ${planned} of your ${budget}`}
                   {rec.overBudget && " (over budget)"}
                 </p>
               )}
@@ -99,15 +156,15 @@ export function DashboardOverview({
                 type="button"
                 onClick={() => setSettingsOpen((v) => !v)}
                 aria-expanded={settingsOpen}
-                className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
+                className="rounded-lg px-2 py-1 text-xs text-slate-600 hover:bg-slate-100"
               >
                 Settings
               </button>
               <button
                 type="button"
-                onClick={onRegenerate}
-                disabled={generating}
-                className="rounded-lg px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-50"
+                onClick={() => void regenerate()}
+                disabled={generating || !online}
+                className="rounded-lg px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
               >
                 {generating ? "Planning…" : "Refresh"}
               </button>
@@ -119,7 +176,7 @@ export function DashboardOverview({
               onClose={() => setSettingsOpen(false)}
               onSaved={() => {
                 setSettingsOpen(false);
-                onPreferencesSaved();
+                void regenerate();
               }}
             />
           )}
@@ -130,16 +187,16 @@ export function DashboardOverview({
             </p>
           )}
 
-          {rec?.notice && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{rec.notice}</p>}
+          {notice && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{notice}</p>}
 
           {!rec ? (
-            <p className="mt-4 text-sm text-slate-500">{generating ? "Planning your day…" : "No plan yet."}</p>
+            <p className="mt-4 text-sm text-slate-600">{generating ? "Planning your day…" : online ? "No plan yet." : "Your plan needs a connection."}</p>
           ) : (
-            rec.items.length > 0 && (
+            items.length > 0 && (
               <ol className="mt-3 space-y-3">
-                {rec.items.map(({ task, rationale }, index) => (
+                {items.map(({ task, rationale }, index) => (
                   <li key={task.id} className="flex gap-3">
-                    <span className="mt-0.5 w-4 shrink-0 text-right text-xs font-semibold text-slate-400">{index + 1}</span>
+                    <span className="mt-0.5 w-4 shrink-0 text-right text-xs font-semibold text-slate-600">{index + 1}</span>
                     <input
                       type="checkbox"
                       checked={task.isCompleted}
@@ -150,7 +207,7 @@ export function DashboardOverview({
                     <div className="min-w-0">
                       <p
                         className={`break-words text-sm font-medium ${
-                          task.isCompleted ? "text-slate-400 line-through" : "text-slate-900"
+                          task.isCompleted ? "text-slate-500 line-through" : "text-slate-900"
                         }`}
                       >
                         {task.title}
@@ -159,7 +216,7 @@ export function DashboardOverview({
                       {!rationale && task.dueAt && (
                         <p
                           className={`mt-0.5 text-xs ${
-                            isOverdue(task.dueAt, task.isCompleted) ? "text-rose-600" : "text-slate-500"
+                            isOverdue(task.dueAt, task.isCompleted) ? "text-rose-700" : "text-slate-600"
                           }`}
                         >
                           {isOverdue(task.dueAt, task.isCompleted) ? "Overdue · " : "Due "}
@@ -176,14 +233,14 @@ export function DashboardOverview({
 
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <h2 className="text-sm font-semibold text-slate-900">Upcoming</h2>
-          {data.upcoming.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">No upcoming deadlines.</p>
+          {upcoming.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-600">No upcoming deadlines.</p>
           ) : (
             <ul className="mt-3 space-y-2">
-              {data.upcoming.map((task) => (
+              {upcoming.map((task) => (
                 <li key={task.id} className="flex items-baseline justify-between gap-3 text-sm">
                   <span className="min-w-0 truncate text-slate-800">{task.title}</span>
-                  <span className="shrink-0 text-xs text-slate-500">{formatDue(task.dueAt)}</span>
+                  <span className="shrink-0 text-xs text-slate-600">{formatDue(task.dueAt)}</span>
                 </li>
               ))}
             </ul>

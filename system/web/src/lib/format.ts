@@ -35,6 +35,8 @@ export function priorityLevel(score: number): { label: string; className: string
   return { label: "Low", className: "bg-slate-100 text-slate-700" };
 }
 
+export const IMPORTANCE_LABELS = ["Trivial", "Low", "Normal", "High", "Critical"];
+
 export function toLocalInputValue(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);

@@ -36,7 +36,7 @@ export function SessionsPanel() {
     setStatus(null);
     try {
       await api("/api/auth/sessions", { method: "DELETE" });
-      forget();
+      await forget();
       router.replace("/login");
     } catch (error) {
       setStatus(failure(error));

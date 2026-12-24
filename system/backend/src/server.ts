@@ -5,6 +5,7 @@ import { createPool } from "./db/pool.js";
 import { startJob } from "./lib/jobs.js";
 import { recordHeartbeat } from "./modules/admin/health.js";
 import { HttpAiClient } from "./modules/ai/client.js";
+import { AiTaskQueue } from "./modules/ai/task-queue.js";
 import { recordProviderCall } from "./modules/ai/usage.js";
 import { purgeExpiredAccounts } from "./modules/account/maintenance.js";
 import { WeeklyReviewService } from "./modules/insights/weekly.js";
@@ -12,6 +13,7 @@ import { createMailer } from "./modules/mail/mailer.js";
 import { UnconfiguredPushSender } from "./modules/notifications/push.js";
 import { ReminderScheduler } from "./modules/notifications/scheduler.js";
 import { rescoreStaleTasks } from "./modules/tasks/rescore.js";
+import { TaskService } from "./modules/tasks/service.js";
 
 const MINUTE_MS = 60_000;
 
@@ -33,11 +35,15 @@ const scheduler = new ReminderScheduler(db, ai, quota, new UnconfiguredPushSende
 });
 const stopScheduler = config.REMINDER_TICK_MS > 0 ? scheduler.start(config.REMINDER_TICK_MS) : async () => {};
 
+const aiQueue = new AiTaskQueue(db, new TaskService(db, ai), quota);
 const weekly = new WeeklyReviewService(db, ai, quota);
 const stopJobs = [
   startJob("Heartbeat", MINUTE_MS / 2, () => recordHeartbeat(db)),
   startJob("Account maintenance", 60 * MINUTE_MS, () => purgeExpiredAccounts(db)),
   startJob("Weekly reviews", MINUTE_MS, () => weekly.generateDue(50)),
+  startJob("Queued AI requests", 5000, async () => {
+    if (await aiQueue.run(20)) await rescoreStaleTasks(db, ai);
+  }),
   startJob("Priority refresh", 5 * MINUTE_MS, () => rescoreStaleTasks(db, ai)),
 ];
 

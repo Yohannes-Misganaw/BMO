@@ -1,31 +1,37 @@
 "use client";
 
 import { useState } from "react";
+import { Recheck } from "@/components/recheck";
+import { TaskEditor } from "@/components/task-editor";
 import { TaskReminders } from "@/components/task-reminders";
+import { TaskSteps } from "@/components/task-steps";
 import { formatDue, formatMinutes, isOverdue, priorityLevel, recurrenceLabel } from "@/lib/format";
-import type { Subtask, Task } from "@/lib/types";
+import { useLocalData } from "@/lib/local/context";
+import { changedFields, draftOf, newTaskEdits, type TaskDraft } from "@/lib/local/draft";
+import type { Task } from "@/lib/types";
 
-export type SubtaskActions = {
-  add: (task: Task, title: string) => Promise<boolean>;
-  toggle: (task: Task, subtask: Subtask) => Promise<boolean>;
-  remove: (task: Task, subtask: Subtask) => Promise<boolean>;
-  moveUp: (task: Task, subtask: Subtask) => Promise<boolean>;
-};
+const RECHECK_FIELDS = ["title", "description", "dueAt"] as const;
+const actionButton = "rounded-lg px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50";
+
+type OpenForm = { kind: "edit" | "duplicate"; initial: TaskDraft; seen: Record<string, string> };
 
 export function TaskItem({
   task,
+  knownTags,
   onToggle,
   onDelete,
-  steps,
+  onMessage,
 }: {
   task: Task;
+  knownTags: string[];
   onToggle: (task: Task) => void;
   onDelete: (task: Task) => void;
-  steps: SubtaskActions;
+  onMessage: (message: string) => void;
 }) {
+  const { categories, edit } = useLocalData();
   const [expanded, setExpanded] = useState(false);
-  const [newStep, setNewStep] = useState("");
-  const [stepBusy, setStepBusy] = useState(false);
+  const [form, setForm] = useState<OpenForm | null>(null);
+  const [recheck, setRecheck] = useState<string | null>(null);
   const level = priorityLevel(task.priorityScore);
   const due = formatDue(task.dueAt);
   const overdue = isOverdue(task.dueAt, task.isCompleted);
@@ -33,81 +39,81 @@ export function TaskItem({
   const repeat = recurrenceLabel(task.recurrence);
   const doneSteps = task.subtasks.filter((s) => s.isCompleted).length;
   const totalSteps = task.subtasks.length;
+  const detailsId = `task-${task.id}`;
 
-  async function runStep(action: () => Promise<boolean>): Promise<boolean> {
-    if (stepBusy) return false;
-    setStepBusy(true);
-    try {
-      return await action();
-    } finally {
-      setStepBusy(false);
+  const openForm = (kind: OpenForm["kind"]) => setForm({ kind, initial: draftOf(task), seen: task.fieldTimes });
+
+  async function saveEdit({ initial, seen }: OpenForm, after: TaskDraft) {
+    const fields = changedFields(initial, after);
+    setForm(null);
+    if (!Object.keys(fields).length) return;
+    await edit({ type: "task.update", taskId: task.id, fields, seen });
+    if (!task.isCompleted && RECHECK_FIELDS.some((name) => name in fields)) {
+      setRecheck("The task changed. Should TaPS check its category and priority again?");
     }
   }
 
-  async function addStep(event: React.FormEvent) {
-    event.preventDefault();
-    const title = newStep.trim();
-    if (!title) return;
-    if (await runStep(() => steps.add(task, title))) setNewStep("");
+  async function saveCopy(draft: TaskDraft) {
+    await edit(...newTaskEdits(draft));
+    setForm(null);
+    onMessage(`Added “${draft.title}”`);
   }
 
   return (
-    <li className="group px-4 py-3 hover:bg-slate-50">
+    <li className="px-4 py-3 hover:bg-slate-50">
       <div className="flex items-start gap-3">
         <input
           type="checkbox"
           checked={task.isCompleted}
           onChange={() => onToggle(task)}
           aria-label={task.isCompleted ? `Mark "${task.title}" as not done` : `Mark "${task.title}" as done`}
-          className="mt-1 size-4 shrink-0 cursor-pointer accent-indigo-600"
+          className="mt-0.5 size-5 shrink-0 cursor-pointer accent-indigo-600"
         />
         <div className="min-w-0 flex-1">
-          <p
-            className={`break-words text-sm font-medium ${task.isCompleted ? "text-slate-400 line-through" : "text-slate-900"}`}
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            className={`max-w-full break-words text-left text-sm font-medium ${
+              task.isCompleted ? "text-slate-500 line-through" : "text-slate-900"
+            }`}
           >
             {task.title}
-          </p>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+          </button>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
             {due && (
-              <span className={overdue ? "font-medium text-rose-600" : undefined}>
+              <span className={overdue ? "font-medium text-rose-700" : undefined}>
                 {overdue ? `Overdue · ${due}` : due}
               </span>
             )}
-            {repeat && <span className="text-slate-600">↻ {repeat}</span>}
+            {repeat && <span>↻ {repeat}</span>}
             {estimate && <span>{estimate}</span>}
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">{task.categoryName}</span>
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">{task.categoryName}</span>
             {task.tags.map((tag) => (
-              <span key={tag} className="text-indigo-600">
+              <span key={tag} className="text-indigo-700">
                 #{tag}
               </span>
             ))}
-            <button
-              type="button"
-              onClick={() => setExpanded((v) => !v)}
-              aria-expanded={expanded}
-              className="flex items-center gap-1.5 rounded px-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-            >
-              {totalSteps > 0 ? (
-                <>
+            {totalSteps > 0 && (
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="h-1.5 w-12 overflow-hidden rounded-full bg-slate-200"
+                  role="progressbar"
+                  aria-label="Steps completed"
+                  aria-valuemin={0}
+                  aria-valuemax={totalSteps}
+                  aria-valuenow={doneSteps}
+                >
                   <span
-                    className="h-1.5 w-12 overflow-hidden rounded-full bg-slate-200"
-                    role="progressbar"
-                    aria-label="Steps completed"
-                    aria-valuemin={0}
-                    aria-valuemax={totalSteps}
-                    aria-valuenow={doneSteps}
-                  >
-                    <span
-                      className="block h-full rounded-full bg-indigo-500"
-                      style={{ width: `${(doneSteps / totalSteps) * 100}%` }}
-                    />
-                  </span>
-                  {doneSteps}/{totalSteps} steps
-                </>
-              ) : (
-                "Add steps"
-              )}
-            </button>
+                    className="block h-full rounded-full bg-indigo-500"
+                    style={{ width: `${(doneSteps / totalSteps) * 100}%` }}
+                  />
+                </span>
+                {doneSteps}/{totalSteps} steps
+              </span>
+            )}
+            {task.aiPending && <span className="text-indigo-700">AI details to follow</span>}
           </div>
         </div>
         {!task.isCompleted && (
@@ -122,82 +128,69 @@ export function TaskItem({
           type="button"
           onClick={() => onDelete(task)}
           aria-label={`Delete "${task.title}"`}
-          className="shrink-0 rounded px-1.5 text-sm text-slate-400 opacity-0 hover:text-rose-600 focus:opacity-100 group-hover:opacity-100"
+          className="shrink-0 rounded px-1.5 py-0.5 text-sm text-slate-500 hover:bg-rose-50 hover:text-rose-700"
         >
           ✕
         </button>
       </div>
 
-      {expanded && (
-        <div className="ml-7 mt-3">
-          {!task.isCompleted && (
-            <div className="mb-2">
+      {recheck && (
+        <Recheck
+          task={task}
+          reason={recheck}
+          onDone={(message) => {
+            setRecheck(null);
+            if (message) onMessage(message);
+          }}
+        />
+      )}
+
+      <div id={detailsId} hidden={!expanded} className="ml-8 mt-2">
+        {expanded && !form && (
+          <div className="space-y-2">
+            {task.description && <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{task.description}</p>}
+            <div className="-ml-2 flex flex-wrap gap-1">
+              <button type="button" className={actionButton} onClick={() => openForm("edit")}>
+                Edit
+              </button>
+              <button type="button" className={actionButton} onClick={() => openForm("duplicate")}>
+                Duplicate
+              </button>
+              {!task.isCompleted && (
+                <button
+                  type="button"
+                  className={actionButton}
+                  onClick={() => setRecheck("Let TaPS suggest a category and importance for this task?")}
+                >
+                  Ask AI again
+                </button>
+              )}
+            </div>
+            {!task.isCompleted && (
               <TaskReminders
                 taskId={task.id}
                 dueAt={task.dueAt}
                 planKey={`${task.dueAt}|${task.categoryId}|${task.importance}|${task.estimatedMinutes}|${task.priorityScore}`}
               />
-            </div>
-          )}
-          <ol className="space-y-1" aria-busy={stepBusy}>
-            {task.subtasks.map((step, index) => (
-              <li key={step.id} className="group/step flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={step.isCompleted}
-                  onChange={() => void runStep(() => steps.toggle(task, step))}
-                  disabled={stepBusy}
-                  aria-label={`Step "${step.title}" done`}
-                  className="size-3.5 shrink-0 cursor-pointer accent-indigo-600"
-                />
-                <span className={`min-w-0 flex-1 break-words ${step.isCompleted ? "text-slate-400 line-through" : "text-slate-700"}`}>
-                  {step.title}
-                </span>
-                {index > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => void runStep(() => steps.moveUp(task, step))}
-                    disabled={stepBusy}
-                    aria-label={`Move "${step.title}" up`}
-                    className="rounded px-1 text-xs text-slate-400 opacity-0 hover:text-slate-700 focus:opacity-100 group-hover/step:opacity-100"
-                  >
-                    ↑
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void runStep(() => steps.remove(task, step))}
-                  disabled={stepBusy}
-                  aria-label={`Delete step "${step.title}"`}
-                  className="rounded px-1 text-xs text-slate-400 opacity-0 hover:text-rose-600 focus:opacity-100 group-hover/step:opacity-100"
-                >
-                  ✕
-                </button>
-              </li>
-            ))}
-          </ol>
-          <form onSubmit={addStep} className="mt-2 flex gap-2">
-            <label htmlFor={`new-step-${task.id}`} className="sr-only">
-              New step for {task.title}
-            </label>
-            <input
-              id={`new-step-${task.id}`}
-              value={newStep}
-              onChange={(e) => setNewStep(e.target.value)}
-              maxLength={200}
-              placeholder="Add a step"
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm"
-            />
-            <button
-              type="submit"
-              disabled={stepBusy || !newStep.trim()}
-              className="rounded-lg px-2.5 text-sm font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-40"
-            >
-              Add
-            </button>
-          </form>
-        </div>
-      )}
+            )}
+            <TaskSteps task={task} />
+          </div>
+        )}
+        {expanded && form && (
+          <TaskEditor
+            key={form.kind}
+            initial={form.initial}
+            suggestion={null}
+            mode={form.kind === "edit" ? "edit" : "create"}
+            heading={form.kind === "edit" ? "Edit task" : "Copy of this task. Change anything before saving."}
+            notice={null}
+            categories={categories}
+            knownTags={knownTags}
+            onSave={(draft) => (form.kind === "edit" ? saveEdit(form, draft) : saveCopy(draft))}
+            onCancel={() => setForm(null)}
+          />
+        )}
+      </div>
     </li>
   );
 }

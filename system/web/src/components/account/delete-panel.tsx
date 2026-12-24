@@ -30,7 +30,7 @@ export function DeletePanel() {
       close();
       setBusy(false);
       setFlash("Your account will be removed within 30 days. Sign in before then to restore it.");
-      forget();
+      await forget({ discardChanges: true });
       router.replace("/login");
     } catch (error) {
       setStatus(failure(error));

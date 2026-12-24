@@ -13,7 +13,7 @@ type Row = {
   rate: number | null;
 };
 
-export async function rescoreStaleTasks(db: Db, ai: AiClient): Promise<number> {
+export async function rescoreStaleTasks(db: Db, ai: AiClient, userId: string | null = null): Promise<number> {
   let rescored = 0;
   for (;;) {
     const stale = await db.query<Row>(
@@ -21,6 +21,7 @@ export async function rescoreStaleTasks(db: Db, ai: AiClient): Promise<number> {
          SELECT task_id, xmin::text AS version, user_id, category_id, importance, due_at, estimated_minutes
          FROM tasks
          WHERE NOT is_completed AND NOT priority_overridden AND scored_at < now() - $1::interval
+           AND ($3::uuid IS NULL OR user_id = $3)
          ORDER BY scored_at LIMIT $2
        ), rates AS (
          SELECT t.category_id, (count(*) FILTER (WHERE t.is_completed))::float / count(*) AS rate
@@ -30,7 +31,7 @@ export async function rescoreStaleTasks(db: Db, ai: AiClient): Promise<number> {
        )
        SELECT s.task_id, s.version, s.importance, s.due_at, s.estimated_minutes, r.rate
        FROM stale s LEFT JOIN rates r ON r.category_id = s.category_id`,
-      [RESCORE_AFTER, BATCH_SIZE],
+      [RESCORE_AFTER, BATCH_SIZE, userId],
     );
     if (!stale.rows.length) return rescored;
 

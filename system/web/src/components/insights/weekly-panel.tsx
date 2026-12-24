@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { failure, inputClass, LabeledInput, Panel, primaryButton, type Status, StatusLine, success } from "@/components/ui";
 import { api } from "@/lib/api";
+import { cachedApi } from "@/lib/cached";
 import { formatDate } from "@/lib/format";
 import type { Preferences, ReviewedTask, WeeklyReview } from "@/lib/types";
 
@@ -79,13 +80,13 @@ export function WeeklyPanel() {
 
   useEffect(() => {
     Promise.all([
-      api<{ review: WeeklyReview | null }>("/api/insights/weekly-review"),
-      api<{ preferences: Preferences }>("/api/preferences"),
+      cachedApi<{ review: WeeklyReview | null }>("/api/insights/weekly-review"),
+      cachedApi<{ preferences: Preferences }>("/api/preferences"),
     ])
-      .then(([r, p]) => {
+      .then(([{ data: r, savedAt }, { data: p }]) => {
         setReview(r.review);
         setPrefs(p.preferences);
-        if (r.review && !r.review.readAt) {
+        if (r.review && !r.review.readAt && !savedAt) {
           void api(`/api/insights/weekly-review/${r.review.id}/read`, { method: "POST" }).catch(() => undefined);
         }
       })
