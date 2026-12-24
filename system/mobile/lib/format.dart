@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show DateUtils;
 import 'package:intl/intl.dart';
 
 import 'data/models.dart';
@@ -9,11 +10,22 @@ String formatDateTime(DateTime at) => DateFormat('EEE, MMM d,').add_jm().format(
 
 String formatDate(DateTime at) => DateFormat.yMMMMd().format(at.toLocal());
 
+String formatTime(DateTime at) => DateFormat.jm().format(at.toLocal());
+
+String formatDay(DateTime at) => DateFormat('EEEE d MMMM').format(at);
+
+String formatShortDue(DateTime at, DateTime now) {
+  final (due, today) = (at.toLocal(), now.toLocal());
+  if (DateUtils.isSameDay(due, today)) return 'Today ${formatTime(at)}';
+  final isNear = due.difference(today).abs() < const Duration(days: 6);
+  return (isNear ? DateFormat.E() : DateFormat.MMMd()).add_jm().format(due);
+}
+
 String? formatMinutes(int? minutes) {
   if (minutes == null || minutes == 0) return null;
   if (minutes < 60) return '$minutes min';
-  final hours = minutes / 60;
-  return '${minutes % 60 == 0 ? hours.round() : hours.toStringAsFixed(1)} h';
+  final rest = minutes % 60;
+  return '${minutes ~/ 60} h${rest == 0 ? '' : ' ${'$rest'.padLeft(2, '0')}'}';
 }
 
 String? recurrenceLabel(Recurrence? rule) {

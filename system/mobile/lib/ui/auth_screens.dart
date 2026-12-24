@@ -4,38 +4,93 @@ import '../data/api.dart';
 import '../data/models.dart';
 import '../format.dart';
 import 'app.dart';
+import 'glow.dart';
 import 'kit.dart';
+import 'theme.dart';
 
 class _AuthPage extends StatelessWidget {
-  const _AuthPage({required this.title, required this.subtitle, required this.children, this.canGoBack = false});
+  const _AuthPage({
+    required this.headline,
+    required this.title,
+    required this.children,
+    this.subtitle,
+    this.canGoBack = false,
+  });
+  final String headline;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final List<Widget> children;
   final bool canGoBack;
 
   @override
   Widget build(BuildContext context) {
+    final p = Palette.of(context);
     final text = Theme.of(context).textTheme;
-    return Scaffold(
-      appBar: canGoBack ? AppBar() : null,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: AutofillGroup(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('TaPS', style: text.titleLarge?.copyWith(color: Theme.of(context).colorScheme.primary)),
-                    const SizedBox(height: 16),
-                    Semantics(header: true, child: Text(title, style: text.headlineSmall)),
-                    const SizedBox(height: 4),
-                    Text(subtitle),
-                    const SizedBox(height: 24),
-                    for (final child in children) Padding(padding: const EdgeInsets.only(bottom: 16), child: child),
-                  ],
+    return SeaBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: box.maxHeight),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: box.maxHeight, maxWidth: 480),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (canGoBack)
+                                RoundButton(
+                                  tooltip: 'Back',
+                                  icon: Icons.chevron_left_rounded,
+                                  onPressed: () => Navigator.maybePop(context),
+                                )
+                              else
+                                const Logo(color: Color(0xFF0E0F12), barColor: Colors.white),
+                              const SizedBox(height: 18),
+                              Text(headline, style: text.displaySmall!.copyWith(color: Colors.white)),
+                            ],
+                          ),
+                        ),
+                        if (!canGoBack && box.maxHeight >= 720)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 24),
+                            child: Center(child: StackedBars()),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Material(
+                            color: p.ground,
+                            borderRadius: BorderRadius.circular(38),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
+                              child: AutofillGroup(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Semantics(header: true, child: Text(title, style: text.headlineSmall)),
+                                    if (subtitle case final subtitle?) Text(subtitle),
+                                    const SizedBox(height: 18),
+                                    for (final (index, child) in children.indexed) ...[
+                                      if (index > 0) const SizedBox(height: 14),
+                                      child,
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -111,8 +166,8 @@ class _LoginScreenState extends State<LoginScreen> with _Submitting {
     return Form(
       key: form,
       child: _AuthPage(
-        title: 'Welcome back',
-        subtitle: 'Sign in to see what matters today.',
+        headline: 'Know what to do next, and why.',
+        title: 'Sign in',
         children: [
           if (_flash case final flash?) Callout(text: flash),
           TextFormField(
@@ -144,14 +199,18 @@ class _LoginScreenState extends State<LoginScreen> with _Submitting {
               ],
             ),
           FilledButton(onPressed: busy ? null : _signIn, child: Text(busy ? 'Signing in…' : 'Sign in')),
-          TextButton(
-            onPressed: () =>
-                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ForgotPasswordScreen())),
-            child: const Text('Forgot your password?'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RegisterScreen())),
-            child: const Text('New here? Create an account'),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              TextButton(
+                onPressed: () => openPage(context, const RegisterScreen()),
+                child: const Text('Create an account'),
+              ),
+              TextButton(
+                onPressed: () => openPage(context, const ForgotPasswordScreen()),
+                child: const Text('Forgot password?'),
+              ),
+            ],
           ),
         ],
       ),
@@ -195,8 +254,8 @@ class _RegisterScreenState extends State<RegisterScreen> with _Submitting {
     return Form(
       key: form,
       child: _AuthPage(
+        headline: 'Write it once. It lands in the right place.',
         title: 'Create your account',
-        subtitle: 'Type tasks the way you think. TaPS handles the rest.',
         canGoBack: true,
         children: [
           TextFormField(
@@ -274,6 +333,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with _Submi
     return Form(
       key: form,
       child: _AuthPage(
+        headline: 'Forgot your password?',
         title: 'Reset your password',
         subtitle: 'We will email you a link that works for one hour.',
         canGoBack: true,

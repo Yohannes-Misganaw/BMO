@@ -5,6 +5,7 @@ import '../data/session.dart';
 import '../data/store.dart';
 import 'auth_screens.dart';
 import 'shell.dart';
+import 'theme.dart';
 
 class SessionScope extends InheritedNotifier<Session> {
   const SessionScope({super.key, required Session session, required super.child}) : super(notifier: session);
@@ -25,22 +26,31 @@ class RemindersScope extends InheritedNotifier<ReminderCenter> {
       context.dependOnInheritedWidgetOfExactType<RemindersScope>()!.notifier!;
 }
 
-ThemeData buildTheme(Brightness brightness) {
-  final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF4F46E5), brightness: brightness);
-  return ThemeData(
-    colorScheme: scheme,
-    scaffoldBackgroundColor: scheme.surfaceContainerLowest,
-    inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder(), isDense: true),
-    cardTheme: CardThemeData(
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      color: scheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: scheme.outlineVariant),
-      ),
-    ),
-  );
+mixin LoadsWhenOnline<T extends StatefulWidget> on State<T> {
+  bool? _wasOnline;
+  Future<void> _loads = Future.value();
+
+  Future<void> load();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final online = StoreScope.of(context).online;
+    if (_wasOnline == online) return;
+    final isFirst = _wasOnline == null;
+    _wasOnline = online;
+    if (isFirst || online) _loads = _loadAfter(_loads);
+  }
+
+  Future<void> _loadAfter(Future<void> earlier) async {
+    await earlier;
+    if (!mounted) return;
+    try {
+      await load();
+    } catch (error, stack) {
+      FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'pages'));
+    }
+  }
 }
 
 class TapsApp extends StatelessWidget {
