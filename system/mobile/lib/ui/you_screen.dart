@@ -59,7 +59,7 @@ class _YouScreenState extends State<YouScreen> with LoadsWhenOnline {
       unawaited(center.refresh());
       if (!mounted) return;
       setState(() => _prefs = Map<String, dynamic>.from(body['preferences'] as Map));
-      unawaited(load());
+      await load();
     } on ApiException catch (error) {
       if (mounted) setState(() => _status = failure(error));
     } finally {

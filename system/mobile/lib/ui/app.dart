@@ -39,7 +39,17 @@ mixin LoadsWhenOnline<T extends StatefulWidget> on State<T> {
     if (_wasOnline == online) return;
     final isFirst = _wasOnline == null;
     _wasOnline = online;
-    if (isFirst || online) _loads = _loads.then((_) => mounted ? load() : null);
+    if (isFirst || online) _loads = _loadAfter(_loads);
+  }
+
+  Future<void> _loadAfter(Future<void> earlier) async {
+    await earlier;
+    if (!mounted) return;
+    try {
+      await load();
+    } catch (error, stack) {
+      FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'pages'));
+    }
   }
 }
 
