@@ -79,7 +79,7 @@ function UserDetail({ userId, onChanged, onClose }: { userId: string; onChanged:
   const state = accountState(user);
 
   return (
-    <Panel title={user.displayName ?? user.username} description={user.username} actions={closeButton}>
+    <Panel title={user.displayName ?? user.username} description={user.displayName && user.username} actions={closeButton}>
       <p>
         <Badge tone={state.tone}>{state.text}</Badge>
       </p>

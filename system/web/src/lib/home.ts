@@ -6,6 +6,9 @@ export type DayCount = { at: number; count: number };
 export type HomeNote = { tone: "magenta" | "emerald" | "cobalt"; text: string };
 
 const DAY_MS = 86_400_000;
+const UNKNOWN_TASK_MINUTES = 30;
+
+export const plannedMinutes = (task: Task): number => task.estimatedMinutes ?? UNKNOWN_TASK_MINUTES;
 
 export function greeting(now: number, timezone: string): string {
   const hour = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: timezone }).format(now));
@@ -31,6 +34,11 @@ export function doneByDay(tasks: Iterable<Task>, now: number, timezone: string, 
 
 export function dueByDay(tasks: Iterable<Task>, now: number, timezone: string, length: number): DayCount[] {
   return countDays([...tasks].map((t) => (t.isCompleted ? null : t.dueAt)), now, timezone, 0, length);
+}
+
+export function dueWithinDays(tasks: Task[], now: number, timezone: string, length: number): Task[] {
+  const end = startOfDay(now, timezone, length);
+  return tasks.filter((t) => t.dueAt !== null && new Date(t.dueAt).getTime() < end);
 }
 
 export function pastDay(at: number, now: number, timezone: string): string {

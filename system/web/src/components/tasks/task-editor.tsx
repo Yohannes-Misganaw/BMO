@@ -131,7 +131,7 @@ export function TaskEditor({
 
   const fromAi = (field: keyof Suggestion & keyof TaskDraft) => {
     const read = suggestion?.[field];
-    const filled = Array.isArray(read) ? read.length > 0 : read !== null && read !== undefined;
+    const filled = Array.isArray(read) ? read.length > 0 : String(read ?? "").trim() !== "";
     return filled && JSON.stringify(read) === JSON.stringify(draft[field]);
   };
   const tagsFromAi = suggestion !== null && suggestion.tags.length > 0 && tagText === initialTagText;

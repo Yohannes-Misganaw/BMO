@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { formatMinutes } from "@/lib/format";
-import { doneByDay, dueByDay, greeting, homeNotes, oldestOverdue, pastDay } from "@/lib/home";
+import { doneByDay, dueByDay, dueWithinDays, greeting, homeNotes, oldestOverdue, pastDay, plannedMinutes } from "@/lib/home";
 import { doneSince, groupTasks } from "@/lib/local/views";
 import { priorityReasons } from "@/lib/reasons";
-import { tasksHref, viewFrom } from "@/lib/tasks-url";
+import { tasksHref, updateTasksUrl, viewFrom } from "@/lib/tasks-url";
 import { makeTask } from "./fixtures";
 
 const timezone = "Africa/Addis_Ababa";
@@ -11,6 +11,8 @@ const now = Date.parse("2026-12-24T09:00:00Z");
 const hours = (n: number) => new Date(now + n * 3_600_000).toISOString();
 const due = (id: string, n: number) => makeTask({ id, dueAt: hours(n) });
 const done = (id: string, n: number) => makeTask({ id, isCompleted: true, completedAt: hours(n) });
+const dayName = (date: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(undefined, { ...options, timeZone: "UTC" }).format(Date.parse(date));
 const ids = (tasks: { id: string }[]) => tasks.map((t) => t.id);
 
 describe("grouping tasks", () => {
@@ -25,7 +27,11 @@ describe("grouping tasks", () => {
 
   it("puts upcoming tasks under their day in the user's time zone, soonest first", () => {
     const groups = groupTasks([due("later", 40), due("friday", 30), due("midnight", 12)], { view: "upcoming", timezone, now });
-    expect(groups.map((g) => ids(g.tasks))).toEqual([["midnight", "friday"], ["later"]]);
+    const heading = (date: string) => dayName(date, { weekday: "long", month: "short", day: "numeric" });
+    expect(groups.map((g) => [g.label, ids(g.tasks)])).toEqual([
+      [heading("2026-12-25"), ["midnight", "friday"]],
+      [heading("2026-12-26"), ["later"]],
+    ]);
   });
 
   it("keeps the order of the other views in one group", () => {
@@ -60,6 +66,16 @@ describe("the home page", () => {
     expect(dueByDay(ahead, now, timezone, 3).map((d) => d.count)).toEqual([1, 1, 0]);
   });
 
+  it("lists deadlines from the same days as the chart", () => {
+    const tasks = [due("today", 1), due("last-hour", 24 * 6 + 11), due("next-week", 24 * 6 + 12), makeTask({ id: "undated" })];
+    expect(ids(dueWithinDays(tasks, now, timezone, 7))).toEqual(["today", "last-hour"]);
+    expect(dueByDay(tasks, now, timezone, 7).reduce((sum, d) => sum + d.count, 0)).toBe(2);
+  });
+
+  it("plans half an hour for a task without an estimate", () => {
+    expect([makeTask({ id: "a" }), makeTask({ id: "b", estimatedMinutes: 45 })].map(plannedMinutes)).toEqual([30, 45]);
+  });
+
   it("finds the oldest overdue task", () => {
     expect(oldestOverdue([due("a", -2), due("b", -50), due("c", 3), done("d", -90)], now)).toBe(now - 50 * 3_600_000);
     expect(oldestOverdue([due("c", 3), makeTask({ id: "undated" })], now)).toBeNull();
@@ -68,7 +84,13 @@ describe("the home page", () => {
 
   it("names a past day", () => {
     const name = (n: number) => pastDay(now + n * 3_600_000, now, timezone);
-    expect([name(-1), name(-13), name(-60), name(-61), name(-24 * 20)]).toEqual(["earlier today", "yesterday", "Tuesday", "Monday", "December 4"]);
+    expect([name(-1), name(-13), name(-60), name(-61), name(-24 * 20)]).toEqual([
+      "earlier today",
+      "yesterday",
+      dayName("2026-12-22", { weekday: "long" }),
+      dayName("2026-12-21", { weekday: "long" }),
+      dayName("2026-12-04", { month: "long", day: "numeric" }),
+    ]);
   });
 
   it("mentions only what is worth mentioning", () => {
@@ -81,7 +103,7 @@ describe("the home page", () => {
     expect(notes({ overdue: 1, oldest: now - 3_600_000 })).toEqual(["1 task slipped past its date, earlier today"]);
     expect(notes({ plan: { plannedMinutes: 90, budgetMinutes: 120 } })).toEqual(["Your plan fits: 1 h 30 of work in 2 h of focus time"]);
     expect(notes({ plan: { plannedMinutes: 150, budgetMinutes: 120 } })).toEqual(["Your plan is over: 2 h 30 of work for 2 h of focus time"]);
-    expect(notes({ days: days(1, 3, 2) })).toEqual(["Friday is your fullest day this week, with 3 tasks due"]);
+    expect(notes({ days: days(1, 3, 2) })).toEqual([`${dayName("2026-12-25", { weekday: "long" })} is your fullest day this week, with 3 tasks due`]);
     expect(notes({ days: days(3, 1, 2) })).toEqual(["Today is your fullest day this week, with 3 tasks due"]);
     expect(notes({ days: days(3, 3) })).toEqual([]);
     expect(notes({ days: days(1, 0) })).toEqual([]);
@@ -104,6 +126,7 @@ describe("the reasons beside a score", () => {
       "Marked trivial, which holds it down.",
       "It takes about 1 h, which fits before it is due.",
     ]);
+    expect(texts(hours(-1), 3, 20)[2]).toBe("It takes about 20 min, and no time is left before its due date.");
     expect(texts(null, 3, 20)[2]).toBe("It takes about 20 min.");
   });
 });
@@ -113,6 +136,16 @@ describe("links to tasks", () => {
     expect(tasksHref({ view: "today" })).toBe("/tasks");
     expect(tasksHref({ view: "overdue", q: "a&b", task: "t1" })).toBe("/tasks?view=overdue&q=a%26b&task=t1");
     expect([viewFrom(new URLSearchParams("view=all")), viewFrom(new URLSearchParams("view=nonsense"))]).toEqual(["all", "today"]);
+  });
+
+  it("adds a history entry only when the address changes", () => {
+    const pushState = vi.fn();
+    vi.stubGlobal("window", { location: { pathname: "/tasks", search: "?view=all" }, history: { pushState } });
+    updateTasksUrl({ view: "all", task: null }, "push");
+    expect(pushState).not.toHaveBeenCalled();
+    updateTasksUrl({ view: "today" }, "push");
+    expect(pushState).toHaveBeenCalledWith(null, "", "/tasks");
+    vi.unstubAllGlobals();
   });
 });
 

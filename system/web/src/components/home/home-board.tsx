@@ -7,7 +7,7 @@ import { StackedBars } from "@/components/logo";
 import { useNow, useTaskActions } from "@/components/task-actions";
 import { linkClass, primaryButton } from "@/components/ui";
 import { formatShortDue, isOverdue } from "@/lib/format";
-import { doneByDay, dueByDay, greeting, homeNotes, oldestOverdue } from "@/lib/home";
+import { doneByDay, dueByDay, dueWithinDays, greeting, homeNotes, oldestOverdue, plannedMinutes } from "@/lib/home";
 import { useLocalData } from "@/lib/local/context";
 import { countTasks, isAnyDueWithinWeek, nextDeadlines } from "@/lib/local/views";
 import { tasksHref } from "@/lib/tasks-url";
@@ -18,9 +18,10 @@ import { FocusPanel, type PlanItem } from "./focus-panel";
 import { HomeTiles } from "./home-tiles";
 import { useDailyPlan } from "./use-daily-plan";
 
+const DEADLINE_DAYS = 7;
 const NOTE_COLORS = { magenta: "bg-magenta", emerald: "bg-emerald", cobalt: "bg-cobalt" };
 
-function FirstTask() {
+function FirstTask({ userId }: { userId: string }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-5 py-8 text-center">
       <StackedBars className="w-60 max-w-full" onLight />
@@ -28,7 +29,7 @@ function FirstTask() {
       <p className="max-w-130 text-lg text-ink-2">
         Write one task the way you would say it. TaPS finds the date, length and priority, then plans your day.
       </p>
-      <EntryForm first />
+      <EntryForm userId={userId} first />
       <p className="text-sm text-ink-2">
         Already have a list?{" "}
         <Link href="/account" className={linkClass}>
@@ -99,12 +100,14 @@ export function HomeBoard({ user }: { user: User }) {
 
   const facts = useMemo(() => {
     const all = [...present.values()];
+    const upcoming = nextDeadlines(all, now, 4);
     return {
       counts: countTasks(all, timezone, now),
-      upcoming: nextDeadlines(all, now, 4),
+      nextDue: upcoming[0] ?? null,
+      upcoming: dueWithinDays(upcoming, now, timezone, DEADLINE_DAYS),
       anyDueSoon: isAnyDueWithinWeek(all, now),
       doneDays: doneByDay(all, now, timezone, 14),
-      dueDays: dueByDay(all, now, timezone, 7),
+      dueDays: dueByDay(all, now, timezone, DEADLINE_DAYS),
       oldest: oldestOverdue(all, now),
     };
   }, [present, now, timezone]);
@@ -116,19 +119,19 @@ export function HomeBoard({ user }: { user: User }) {
       </p>
     );
   }
-  if (tasks.size === 0) return <FirstTask />;
+  if (tasks.size === 0) return <FirstTask userId={user.id} />;
 
   const recommendation = data?.recommendation ?? null;
   const items: PlanItem[] = (recommendation?.items ?? []).flatMap(({ task, rationale }) => {
     const current = present.get(task.id);
     return current ? [{ task: current, rationale }] : [];
   });
-  const plannedMinutes = items.reduce((sum, { task }) => sum + (task.estimatedMinutes ?? 0), 0);
-  const next = items.find(({ task }) => !task.isCompleted)?.task ?? facts.upcoming[0] ?? null;
+  const planned = items.reduce((sum, { task }) => sum + plannedMinutes(task), 0);
+  const next = items.find(({ task }) => !task.isCompleted)?.task ?? facts.nextDue;
   const notes = homeNotes({
     overdue: facts.counts.overdue,
     oldest: facts.oldest,
-    plan: recommendation && { plannedMinutes, budgetMinutes: recommendation.budgetMinutes },
+    plan: recommendation && { plannedMinutes: planned, budgetMinutes: recommendation.budgetMinutes },
     days: facts.dueDays,
     now,
     timezone,
@@ -162,7 +165,7 @@ export function HomeBoard({ user }: { user: User }) {
         <StackedBars className="mt-1 w-44" />
         <h2 className="text-[1.75rem] leading-tight font-light tracking-tight">What needs doing?</h2>
         <p className="max-w-80 text-sm font-medium">Say it in your own words. TaPS finds the date, length and priority.</p>
-        <EntryForm />
+        <EntryForm userId={user.id} />
       </section>
       {toasts}
     </div>

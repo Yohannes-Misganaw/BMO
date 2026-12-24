@@ -91,9 +91,8 @@ export function useTaskActions() {
   function toggle(task: Task) {
     const isCompleted = !task.isCompleted;
     void edit({ type: "task.update", taskId: task.id, fields: { isCompleted } });
-    if (isCompleted) {
-      setMessage(task.recurrence ? `Done. “${task.title}” will come back on its next date.` : `Done: “${task.title}”`);
-    }
+    const done = task.recurrence ? `Done. “${task.title}” will come back on its next date.` : `Done: “${task.title}”`;
+    setMessage(isCompleted ? done : null);
   }
 
   const toasts = (

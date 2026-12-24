@@ -7,8 +7,8 @@ import { useLocalData } from "@/lib/local/context";
 import type { DashboardData } from "@/lib/types";
 
 export function useDailyPlan() {
-  const { online, pending } = useLocalData();
-  const sent = pending === 0;
+  const { ready, online, pending } = useLocalData();
+  const sent = ready && pending === 0;
   const [data, setData] = useState<DashboardData | null>(null);
   const [due, setDue] = useState(false);
   const [generating, setGenerating] = useState(false);

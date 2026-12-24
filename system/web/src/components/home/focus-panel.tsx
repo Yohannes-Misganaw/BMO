@@ -5,6 +5,7 @@ import Link from "next/link";
 import { TaskCheck } from "@/components/tasks/task-row";
 import { linkClass, Panel, smallButton } from "@/components/ui";
 import { formatDue, formatMinutes, formatShortDue, isOverdue } from "@/lib/format";
+import { plannedMinutes } from "@/lib/home";
 import { useLocalData } from "@/lib/local/context";
 import { tasksHref } from "@/lib/tasks-url";
 import type { DailyRecommendation, Task } from "@/lib/types";
@@ -21,7 +22,7 @@ function reasonFor({ task, rationale }: PlanItem): string | null {
 }
 
 function FocusTime({ items, budgetMinutes }: { items: PlanItem[]; budgetMinutes: number }) {
-  const timed = items.flatMap(({ task }, index) => (task.estimatedMinutes ? [{ step: index + 1, minutes: task.estimatedMinutes }] : []));
+  const timed = items.map(({ task }, index) => ({ step: index + 1, minutes: plannedMinutes(task) }));
   const planned = timed.reduce((sum, part) => sum + part.minutes, 0);
   const free = Math.max(0, budgetMinutes - planned);
   return (

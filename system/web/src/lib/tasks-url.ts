@@ -26,6 +26,7 @@ export function tasksHref(changes: TasksUrl): string {
 
 export function updateTasksUrl(changes: TasksUrl, how: "push" | "replace"): void {
   const url = write(new URLSearchParams(window.location.search), changes);
+  if (url === window.location.pathname + window.location.search) return;
   if (how === "push") window.history.pushState(null, "", url);
   else window.history.replaceState(null, "", url);
 }

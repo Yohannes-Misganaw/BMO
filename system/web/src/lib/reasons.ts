@@ -22,8 +22,9 @@ function importanceText(importance: number): string {
 function length(dueAt: string | null, estimatedMinutes: number, now: number): string {
   const takes = `It takes about ${formatMinutes(estimatedMinutes)}`;
   if (!dueAt) return `${takes}.`;
-  const hoursLeft = Math.max((new Date(dueAt).getTime() - now) / HOUR_MS, 1);
-  return estimatedMinutes / 60 / hoursLeft >= 0.125 ? `${takes}, a large part of the time left.` : `${takes}, which fits before it is due.`;
+  const hoursLeft = (new Date(dueAt).getTime() - now) / HOUR_MS;
+  if (hoursLeft <= 0) return `${takes}, and no time is left before its due date.`;
+  return estimatedMinutes / 60 / Math.max(hoursLeft, 1) >= 0.125 ? `${takes}, a large part of the time left.` : `${takes}, which fits before it is due.`;
 }
 
 export function priorityReasons(

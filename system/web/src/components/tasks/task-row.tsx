@@ -55,7 +55,7 @@ export function TaskRow({
         <button
           id={rowButtonId(task.id)}
           type="button"
-          aria-pressed={selected}
+          aria-current={selected ? "true" : undefined}
           onClick={() => onOpen(task)}
           className={`max-w-full text-left leading-tight font-semibold break-words after:absolute after:inset-0 after:rounded-md ${
             task.isCompleted ? "text-ink-2 line-through" : ""

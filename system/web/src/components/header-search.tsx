@@ -17,7 +17,7 @@ export function HeaderSearch() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-      if (!input.current?.checkVisibility()) return;
+      if (!input.current?.getClientRects().length) return;
       event.preventDefault();
       input.current.focus();
       input.current.select();

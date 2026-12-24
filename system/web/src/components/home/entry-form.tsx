@@ -9,13 +9,13 @@ import { tasksHref } from "@/lib/tasks-url";
 
 const EXAMPLES = ["Read chapter 4 by Sunday evening", "Gym on Monday at 6pm", "Pay the rent on the 1st, 10 minutes"];
 
-export function EntryForm({ first = false }: { first?: boolean }) {
+export function EntryForm({ userId, first = false }: { userId: string; first?: boolean }) {
   const router = useRouter();
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
 
   function leave(how: "read" | "form") {
-    handOverEntry({ text: how === "read" ? text.trim() : "", how });
+    handOverEntry({ userId, text: how === "read" ? text.trim() : "", how });
     router.push(tasksHref({}));
   }
 

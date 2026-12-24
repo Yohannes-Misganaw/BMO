@@ -16,6 +16,7 @@ export function QuickAddBar({ entry }: { entry: TaskEntry }) {
         <input
           aria-label="Describe a task"
           value={entry.text}
+          readOnly={entry.busy}
           onChange={(event) => entry.type(event.target.value)}
           maxLength={500}
           placeholder="Submit the assignment Friday 5pm, about 3 hours"
