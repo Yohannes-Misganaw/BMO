@@ -92,7 +92,7 @@ export function TaskEditor({
   const level = suggestion ? priorityLevel(suggestion.priorityScore) : null;
 
   return (
-    <form onSubmit={submit} className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+    <form onSubmit={submit} aria-label={heading} className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium text-slate-700">
           {heading}
@@ -109,12 +109,13 @@ export function TaskEditor({
         <label className="sm:col-span-2">
           <span className="text-xs font-medium text-slate-600">Title</span>
           <input
+            autoFocus
             value={draft.title}
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
             required
             pattern=".*\S.*"
             maxLength={200}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
           />
         </label>
         <label className="sm:col-span-2">
@@ -124,7 +125,7 @@ export function TaskEditor({
             onChange={(e) => setDraft({ ...draft, description: e.target.value })}
             rows={2}
             maxLength={5000}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
           />
         </label>
         <label>
@@ -133,7 +134,7 @@ export function TaskEditor({
             type="datetime-local"
             value={toLocalInputValue(draft.dueAt)}
             onChange={(e) => setDraft({ ...draft, dueAt: fromLocalInputValue(e.target.value) })}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
           />
         </label>
         <label>
@@ -143,7 +144,7 @@ export function TaskEditor({
             min={1}
             value={draft.estimatedMinutes ?? ""}
             onChange={(e) => setDraft({ ...draft, estimatedMinutes: e.target.value ? Number(e.target.value) : null })}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
           />
         </label>
         <label>
@@ -151,7 +152,7 @@ export function TaskEditor({
           <select
             value={draft.categoryId}
             onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
           >
             {mode === "create" && !suggestion && <option value={AUTO_CATEGORY}>Let TaPS choose</option>}
             {categories.map((c) => (
@@ -166,7 +167,7 @@ export function TaskEditor({
           <select
             value={draft.importance}
             onChange={(e) => setDraft({ ...draft, importance: Number(e.target.value) })}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
           >
             {[1, 2, 3, 4, 5].map((n) => (
               <option key={n} value={n}>
@@ -180,7 +181,7 @@ export function TaskEditor({
           <select
             value={draft.priorityScore ?? ""}
             onChange={(e) => setDraft({ ...draft, priorityScore: e.target.value ? Number(e.target.value) : null })}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
           >
             <option value="">Automatic</option>
             {initial.priorityScore !== null && !PRIORITIES.some((p) => p.value === initial.priorityScore) && (
@@ -210,7 +211,7 @@ export function TaskEditor({
                       : { unit: e.target.value as RecurrenceUnit, interval: clampInterval(intervalText) },
                 })
               }
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2"
+              className="rounded-lg border border-slate-500 bg-white px-3 py-2"
             >
               <option value="none">Does not repeat</option>
               <option value="day">Daily</option>
@@ -227,7 +228,7 @@ export function TaskEditor({
                   value={intervalText}
                   onChange={(e) => setIntervalText(e.target.value)}
                   onBlur={() => setIntervalText(String(clampInterval(intervalText)))}
-                  className="w-20 rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  className="w-20 rounded-lg border border-slate-500 bg-white px-3 py-2"
                 />
                 {UNIT_LABELS[draft.recurrence.unit]}
               </label>
@@ -241,7 +242,7 @@ export function TaskEditor({
               value={stepsText}
               onChange={(e) => setStepsText(e.target.value)}
               rows={3}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
             />
           </label>
         )}

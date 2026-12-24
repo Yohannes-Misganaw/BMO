@@ -45,6 +45,7 @@ function Tasks({ user }: { user: User }) {
   const [limit, setLimit] = useState(PAGE);
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Task | null>(null);
+  const [focusUndo, setFocusUndo] = useState(false);
   const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const waiting = useRef<Task | null>(null);
 
@@ -90,17 +91,27 @@ function Tasks({ user }: { user: User }) {
     return () => clearTimeout(handle);
   }, [message]);
 
-  function requestDelete(task: Task) {
+  function holdDelete() {
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+    commitTimer.current = null;
+  }
+
+  function scheduleDelete() {
+    holdDelete();
+    if (waiting.current) commitTimer.current = setTimeout(commitDelete, UNDO_MS);
+  }
+
+  function requestDelete(task: Task, byKeyboard: boolean) {
     commitDelete();
     waiting.current = task;
     setRemoving(task);
     setMessage(null);
-    commitTimer.current = setTimeout(commitDelete, UNDO_MS);
+    setFocusUndo(byKeyboard);
+    scheduleDelete();
   }
 
   function undoDelete() {
-    if (commitTimer.current) clearTimeout(commitTimer.current);
-    commitTimer.current = null;
+    holdDelete();
     waiting.current = null;
     setRemoving(null);
   }
@@ -167,7 +178,7 @@ function Tasks({ user }: { user: User }) {
                 setLimit(PAGE);
               }}
               placeholder="Search"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm placeholder:text-slate-500"
+              className="w-full rounded-lg border border-slate-500 bg-white px-3 py-1.5 text-sm placeholder:text-slate-500"
             />
           </label>
           <button
@@ -229,7 +240,15 @@ function Tasks({ user }: { user: User }) {
           <span className="truncate">
             Deleted “{removing.title}”{removing.dueAt && `, due ${formatDue(removing.dueAt)}`}
           </span>
-          <button type="button" onClick={undoDelete} className="font-semibold text-indigo-300 hover:text-indigo-200">
+          <button
+            key={removing.id}
+            type="button"
+            autoFocus={focusUndo}
+            onFocus={holdDelete}
+            onBlur={scheduleDelete}
+            onClick={undoDelete}
+            className="font-semibold text-indigo-300 hover:text-indigo-200"
+          >
             Undo
           </button>
         </div>

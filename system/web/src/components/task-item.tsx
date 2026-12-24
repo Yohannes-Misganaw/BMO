@@ -25,7 +25,7 @@ export function TaskItem({
   task: Task;
   knownTags: string[];
   onToggle: (task: Task) => void;
-  onDelete: (task: Task) => void;
+  onDelete: (task: Task, byKeyboard: boolean) => void;
   onMessage: (message: string) => void;
 }) {
   const { categories, edit } = useLocalData();
@@ -126,7 +126,7 @@ export function TaskItem({
         )}
         <button
           type="button"
-          onClick={() => onDelete(task)}
+          onClick={(event) => onDelete(task, event.detail === 0)}
           aria-label={`Delete "${task.title}"`}
           className="shrink-0 rounded px-1.5 py-0.5 text-sm text-slate-500 hover:bg-rose-50 hover:text-rose-700"
         >

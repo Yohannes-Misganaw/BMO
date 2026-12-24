@@ -64,7 +64,7 @@ export function TagInput({ value, onChange, known }: { value: string; onChange: 
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
-        className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+        className="mt-1 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm"
       />
       <ul
         id={listId}

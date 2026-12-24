@@ -55,7 +55,7 @@ function Step({ task, step, index }: { task: Task; step: Subtask; index: number 
             if (e.key === "Enter") rename();
             if (e.key === "Escape") setDraft(null);
           }}
-          className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-sm"
+          className="min-w-0 flex-1 rounded border border-slate-500 bg-white px-2 py-0.5 text-sm"
         />
       )}
       {index > 0 && (
@@ -108,7 +108,7 @@ export function TaskSteps({ task }: { task: Task }) {
             onChange={(e) => setNewStep(e.target.value)}
             maxLength={200}
             placeholder="Add a step"
-            className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm placeholder:text-slate-500"
+            className="min-w-0 flex-1 rounded-lg border border-slate-500 bg-white px-2.5 py-1 text-sm placeholder:text-slate-500"
           />
           <button
             type="submit"

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { NotificationBell } from "@/components/notification-bell";
 import { SyncStatus } from "@/components/sync-status";
@@ -10,6 +10,8 @@ import { useAuth } from "@/lib/auth-context";
 export function AppHeader() {
   const { user, logout } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const current = (href: string) => (pathname === href ? "page" : undefined);
 
   return (
     <header className="border-b border-slate-200 bg-white">
@@ -20,15 +22,16 @@ export function AppHeader() {
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <SyncStatus />
           <NotificationBell />
-          <Link href="/insights" className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
+          <Link href="/insights" aria-current={current("/insights")} className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
             Insights
           </Link>
-          <Link href="/settings" className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
+          <Link href="/settings" aria-current={current("/settings")} className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
             Settings
           </Link>
           {user && (
             <Link
               href="/account"
+              aria-current={current("/account")}
               className="flex items-center gap-2 rounded-lg px-2 py-1 text-slate-600 hover:bg-slate-100 hover:text-slate-800"
             >
               <Avatar user={user} size={24} />

@@ -1,4 +1,4 @@
-export const inputClass = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900";
+export const inputClass = "rounded-lg border border-slate-500 bg-white px-2 py-1.5 text-sm text-slate-900";
 export const primaryButton =
   "rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50";
 export const secondaryButton =

@@ -100,7 +100,7 @@ function NotificationRow({
             min={toLocalInputValue(new Date().toISOString())}
             value={custom}
             onChange={(e) => setCustom(e.target.value)}
-            className="rounded-md border border-slate-300 px-2 py-1 text-xs"
+            className="rounded-md border border-slate-500 px-2 py-1 text-xs"
           />
           <button type="submit" disabled={busy || !custom} className="rounded-md bg-indigo-600 px-2 py-1 text-xs text-white disabled:opacity-50">
             Snooze
@@ -122,6 +122,7 @@ export function NotificationBell() {
   const [loadingMore, setLoadingMore] = useState(false);
   const seen = useRef<Set<string> | null>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const bell = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -152,7 +153,11 @@ export function NotificationBell() {
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      bell.current?.focus();
+    };
     const onClick = (event: MouseEvent) => {
       if (panel.current && !panel.current.contains(event.target as Node)) setOpen(false);
     };
@@ -243,6 +248,7 @@ export function NotificationBell() {
   return (
     <div className="relative" ref={panel}>
       <button
+        ref={bell}
         type="button"
         onClick={() => void toggle()}
         aria-expanded={open}

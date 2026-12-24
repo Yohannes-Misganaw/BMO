@@ -60,7 +60,7 @@ export function FocusSettings({ onSaved, onClose }: { onSaved: () => void; onClo
           value={prefs.dailyRecommendationTime}
           onChange={(e) => setPrefs({ ...prefs, dailyRecommendationTime: e.target.value })}
           required
-          className="mt-1 rounded-lg border border-slate-300 bg-white px-2 py-1"
+          className="mt-1 rounded-lg border border-slate-500 bg-white px-2 py-1"
         />
       </label>
       <label>
@@ -73,7 +73,7 @@ export function FocusSettings({ onSaved, onClose }: { onSaved: () => void; onClo
           value={hours}
           onChange={(e) => setHours(e.target.value)}
           required
-          className="mt-1 w-24 rounded-lg border border-slate-300 bg-white px-2 py-1"
+          className="mt-1 w-24 rounded-lg border border-slate-500 bg-white px-2 py-1"
         />
       </label>
       <div className="flex gap-2">

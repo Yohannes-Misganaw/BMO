@@ -107,7 +107,7 @@ export function QuickAdd({ knownTags, onSaved }: { knownTags: string[]; onSaved:
           }}
           maxLength={500}
           placeholder="e.g. submit data structures assignment by Friday 5pm, takes about 3 hours"
-          className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm shadow-sm outline-none placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/40"
+          className="min-w-0 flex-1 rounded-xl border border-slate-500 bg-white px-4 py-3 text-sm shadow-sm outline-none placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/40"
         />
         <button
           type="submit"
