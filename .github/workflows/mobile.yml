@@ -80,7 +80,11 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev xvfb dbus-x11 gnome-keyring
-      - run: docker compose --profile full up -d --build --wait
+      - run: |
+          docker compose --profile full up -d --build --wait
+          for port in 4000 8100; do
+            curl --silent --fail --retry 60 --retry-delay 1 --retry-all-errors --output /dev/null "http://localhost:$port/health"
+          done
         working-directory: system
       - run: flutter pub get --enforce-lockfile
       - run: |

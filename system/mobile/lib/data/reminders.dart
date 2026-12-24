@@ -339,6 +339,7 @@ class ReminderCenter extends ChangeNotifier {
         for (final n in objects(body['notifications']))
           if (!known.contains(n['id'])) AppNotification(n),
       ];
+      _seen?.addAll([for (final n in notifications) n.deliveryKey]);
       hasMore = body['hasMore'] as bool;
       error = null;
     } on ApiException catch (e) {

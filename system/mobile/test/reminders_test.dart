@@ -161,6 +161,18 @@ void main() {
       expect(notifier.shown, ['new']);
     });
 
+    test('does not announce older reminders again after loading them', () async {
+      final notifier = await open(canSchedule: false);
+      var page = [_notification('latest')];
+      server.routes['GET /api/notifications'] = (_) => {'notifications': page, 'unreadCount': 2, 'hasMore': true};
+      await center.refresh();
+      page = [_notification('older', ago: const Duration(hours: 1))];
+      await center.loadOlder();
+      page = [_notification('latest')];
+      await center.refresh();
+      expect((notifier.shown.length, center.notifications.length), (0, 2));
+    });
+
     test('keeps older reminders when it refreshes, and marks new ones read while they are shown', () async {
       await open(canSchedule: true);
       final (latest, older) = (_notification('latest'), _notification('older', ago: const Duration(hours: 1)));

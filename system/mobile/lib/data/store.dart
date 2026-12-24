@@ -126,7 +126,9 @@ class LocalStore extends ChangeNotifier {
       write();
     } catch (error, stack) {
       FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'local storage'));
+      if (storageFailed) return;
       storageFailed = true;
+      notifyListeners();
     }
   }
 
