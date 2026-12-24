@@ -1,7 +1,7 @@
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQuota } from "../src/app.js";
-import { MAX_FAILED_LOGINS } from "../src/middleware/rate-limit.js";
+import { MAX_FAILED_LOGINS, MAX_FAILED_LOGINS_PER_ADDRESS } from "../src/middleware/rate-limit.js";
 import { loadConfig } from "../src/config.js";
 import { describeError, reportError } from "../src/lib/report-error.js";
 import { purgeExpiredAccounts } from "../src/modules/account/maintenance.js";
@@ -87,6 +87,26 @@ describe("repeated failed sign-ins", () => {
     expect(blocked.body.error.code).toBe("too_many_attempts");
     await attempt(admin, admin.password, "/api/auth/login").expect(429);
     await attempt(user, user.password, "/api/auth/login").expect(200);
+  });
+});
+
+describe("sign-in limits", () => {
+  it("ignores requests that were never a rejected password", async () => {
+    for (let n = 0; n <= MAX_FAILED_LOGINS; n += 1) {
+      await request(ctx.app).post("/api/auth/login").send({ identifier: "careless@example.com" }).expect(400);
+    }
+    await request(ctx.app).post("/api/auth/login").send({ identifier: "careless@example.com", password: "x" }).expect(401);
+  });
+
+  it("stops one address from guessing across many names", async () => {
+    const guess = (n: number) =>
+      request(ctx.app)
+        .post("/api/auth/login")
+        .set("x-forwarded-for", "203.0.113.9")
+        .send({ identifier: `someone${n}@example.com`, password: "wrong123" });
+    const statuses = (await Promise.all(Array.from({ length: MAX_FAILED_LOGINS_PER_ADDRESS }, (_, n) => guess(n)))).map((r) => r.status);
+    expect(new Set(statuses)).toEqual(new Set([401]));
+    await guess(1000).expect(429);
   });
 });
 
@@ -251,6 +271,13 @@ describe("error log", () => {
     expect(await errors()).toEqual([]);
   });
 
+  it("groups errors that are reported at the same moment", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (let n = 0; n < 8; n += 1) reportError("Burst", new Error("Broken"));
+    quiet.mockRestore();
+    await vi.waitFor(async () => expect(await errors()).toMatchObject([{ source: "Burst", occurrences: 8 }]));
+  });
+
   it("records failed requests without identifiers", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await ctx.db.query("ALTER TABLE admin_actions RENAME TO moved");
@@ -261,6 +288,6 @@ describe("error log", () => {
     }
     await vi.waitFor(async () => expect(await errors()).toHaveLength(1));
     quiet.mockRestore();
-    expect((await errors())[0]!.source).toBe("GET /api/admin/users/:param");
+    expect((await errors())[0]!.source).toBe("GET /api/admin/users/:userId");
   });
 });

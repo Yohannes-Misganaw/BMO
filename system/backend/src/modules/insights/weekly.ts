@@ -95,7 +95,7 @@ export class WeeklyReviewService {
         await this.generate(user.user_id, user.timezone);
         generated += 1;
       } catch (error) {
-        reportError("Weekly review failed", error);
+        reportError("Weekly review failed", error, `user ${user.user_id}`);
       }
     }
     return generated;

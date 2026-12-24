@@ -121,11 +121,13 @@ docker compose exec backend node dist/cli/admin-role.js someone@example.com
 - An ordinary sign-in never reaches the admin routes, even for an administrator. The admin routes return account facts
   and counts, never task content.
 - A limit set by an administrator applies at once and replaces the one from the environment.
-- After 10 failed sign-ins for an account from one address, both sign-in routes refuse it for 15 minutes.
+- After 10 rejected passwords for one name or email from one address, or 100 from one address in all, both sign-in
+  routes refuse for 15 minutes.
 - Suspending signs the user out everywhere and stops their reminders. Administrators cannot be suspended this way.
 - Uptime is the share of minutes in the last 30 days in which the backend recorded a heartbeat, counted from the first.
 - Cost is estimated from the token counts OpenAI returns and the `OPENAI_*_PRICE_PER_MILLION` settings.
-- Error entries keep the route or job and the message, without identifiers or rejected values, for 30 days.
+- Error entries keep the route pattern or job and the error message for 30 days. Values the database rejects and the
+  affected user or task are left out; the latter appear only in the backend log.
 
 ### Export and import (FR-141, FR-142)
 

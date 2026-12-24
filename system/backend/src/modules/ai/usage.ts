@@ -6,7 +6,7 @@ export function readProviderUsage(path: string, headers: Headers): ProviderUsage
   const match = /^(\d{1,9}),(\d{1,9})$/.exec(headers.get("x-openai-usage") ?? "");
   if (!match) return null;
   return {
-    operation: path.split("/").at(-1)!.slice(0, 32),
+    operation: path.replace(/^\/v1\//, "").slice(0, 32),
     promptTokens: Number(match[1]),
     completionTokens: Number(match[2]),
   };

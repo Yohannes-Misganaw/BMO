@@ -66,7 +66,7 @@ export function OverviewPanels() {
 
   const { users, uptime, aiUsage, aiService } = data;
   const today = aiUsage?.days.at(-1);
-  const total = (pick: (day: { calls: number; cost: number }) => number) =>
+  const total = (pick: (day: { calls: number; cost: number; tokens: number }) => number) =>
     aiUsage?.days.reduce((sum, day) => sum + pick(day), 0) ?? 0;
 
   return (
@@ -122,9 +122,17 @@ export function OverviewPanels() {
           <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-4">
               <Tile label="Calls today" value={today.calls} detail={`${today.providerCalls} reached OpenAI`} />
-              <Tile label="Estimated cost today" value={usd.format(today.cost)} />
+              <Tile
+                label="Estimated cost today"
+                value={usd.format(today.cost)}
+                detail={`${today.tokens.toLocaleString()} tokens`}
+              />
               <Tile label="Calls, 14 days" value={total((d) => d.calls)} />
-              <Tile label="Estimated cost, 14 days" value={usd.format(total((d) => d.cost))} />
+              <Tile
+                label="Estimated cost, 14 days"
+                value={usd.format(total((d) => d.cost))}
+                detail={`${total((d) => d.tokens).toLocaleString()} tokens`}
+              />
             </div>
             <DailyBars
               days={aiUsage.days.map((d) => ({ date: d.date, count: d.calls }))}

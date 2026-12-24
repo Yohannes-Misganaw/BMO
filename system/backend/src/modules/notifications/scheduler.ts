@@ -128,7 +128,7 @@ export class ReminderScheduler {
       try {
         if (await this.planTask(row)) planned += 1;
       } catch (error) {
-        reportError("Planning reminders failed", error);
+        reportError("Planning reminders failed", error, `task ${row.task_id}`);
       }
     }
     return planned;

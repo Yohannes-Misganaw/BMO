@@ -78,12 +78,12 @@ export function authRoutes(service: AuthService, requireAuth: RequestHandler): R
     res.status(201).json(await service.register(body, clientInfo(req)));
   });
 
-  router.post("/login", failedLogins, async (req, res) => {
+  router.post("/login", ...failedLogins, async (req, res) => {
     const body = parseWith(loginSchema, req.body);
     res.json(await service.login(body.identifier, body.password, clientInfo(req), body.restore));
   });
 
-  router.post("/admin/login", failedLogins, async (req, res) => {
+  router.post("/admin/login", ...failedLogins, async (req, res) => {
     const body = parseWith(loginSchema.omit({ restore: true }), req.body);
     res.json(await service.adminLogin(body.identifier, body.password, clientInfo(req)));
   });

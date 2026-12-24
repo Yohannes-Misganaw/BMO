@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   dangerButton,
   failure,
@@ -149,6 +149,18 @@ export function UsersPanel() {
   const [query, setQuery] = useState({ q: "", status: "" });
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  const openedFrom = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (selected) detail.current?.focus();
+  }, [selected]);
+
+  function close() {
+    setSelected(null);
+    openedFrom.current?.focus();
+  }
+
   const params = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
   if (query.q) params.set("q", query.q);
   if (query.status) params.set("status", query.status);
@@ -161,7 +173,11 @@ export function UsersPanel() {
 
   return (
     <div className="space-y-6">
-      {selected && <UserDetail key={selected} userId={selected} onChanged={reload} onClose={() => setSelected(null)} />}
+      {selected && (
+        <div ref={detail} tabIndex={-1} role="region" aria-label="Selected account" className="outline-none">
+          <UserDetail key={selected} userId={selected} onChanged={reload} onClose={close} />
+        </div>
+      )}
       <Panel title="Accounts" description="Task content is never shown here.">
         <form
           role="search"
@@ -210,7 +226,8 @@ export function UsersPanel() {
                         <button
                           type="button"
                           className="font-medium text-indigo-700 hover:underline"
-                          onClick={() => {
+                          onClick={(event) => {
+                            openedFrom.current = event.currentTarget;
                             setSelected(user.id);
                             window.scrollTo({ top: 0 });
                           }}

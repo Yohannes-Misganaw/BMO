@@ -299,7 +299,7 @@ export class HttpAiClient implements AiClient {
     }
     const usage = readProviderUsage(path, response.headers);
     if (usage) {
-      await this.onProviderCall(usage).catch((error: unknown) => reportError("Recording AI usage failed", error));
+      void this.onProviderCall(usage).catch((error: unknown) => reportError("Recording AI usage failed", error));
     }
     if (!response.ok) {
       throw this.unavailable(path, `AI service responded with ${response.status}`);

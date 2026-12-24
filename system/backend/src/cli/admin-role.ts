@@ -2,8 +2,8 @@ import { loadConfig } from "../config.js";
 import { createPool } from "../db/pool.js";
 import { setAdminRole } from "../modules/admin/role.js";
 
-const [identifier, flag] = process.argv.slice(2);
-if (!identifier || (flag !== undefined && flag !== "--revoke")) {
+const [identifier, flag, ...extra] = process.argv.slice(2);
+if (!identifier || extra.length || (flag !== undefined && flag !== "--revoke")) {
   console.error("Usage: admin <email or username> [--revoke]");
   process.exit(1);
 }

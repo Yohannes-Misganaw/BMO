@@ -121,6 +121,8 @@ export async function resetDb(db: Db): Promise<void> {
   await db.query("DELETE FROM admin_actions");
   await db.query("DELETE FROM ai_quota_limits");
   await db.query("DELETE FROM error_logs");
+  await db.query("DELETE FROM ai_provider_calls");
+  await db.query("DELETE FROM service_heartbeats");
 }
 
 let counter = 0;

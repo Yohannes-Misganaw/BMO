@@ -86,7 +86,7 @@ export function QuotasPanel() {
               <thead className="text-xs text-slate-600">
                 <tr>
                   <th className="py-1.5 font-medium">User</th>
-                  <th className="py-1.5 font-medium">Limit</th>
+                  <th className="py-1.5 font-medium">Feature</th>
                   <th className="py-1.5 text-right font-medium">Used</th>
                   <th className="py-1.5 pl-6 font-medium">Status</th>
                 </tr>
