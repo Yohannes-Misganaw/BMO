@@ -58,7 +58,11 @@ class _PlanSettingsState extends State<PlanSettings> {
     _busy = true;
     try {
       final body = await api.get('/api/preferences');
-      if (mounted) setState(() => _show(body));
+      if (!mounted) return;
+      setState(() {
+        _show(body);
+        _status = null;
+      });
     } on ApiException catch (error) {
       if (mounted) setState(() => _status = failure(error));
     } finally {

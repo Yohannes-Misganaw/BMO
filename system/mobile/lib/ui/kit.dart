@@ -13,18 +13,12 @@ class PageBody extends StatelessWidget {
   final double gap;
 
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) => SingleChildScrollView(
     padding: EdgeInsets.only(top: 10, bottom: 24 + MediaQuery.paddingOf(context).bottom),
-    children: [
-      for (final child in children)
-        Centered(
-          maxWidth: maxWidth,
-          child: Padding(
-            padding: EdgeInsets.only(bottom: gap),
-            child: child,
-          ),
-        ),
-    ],
+    child: Centered(
+      maxWidth: maxWidth,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: gap, children: children),
+    ),
   );
 }
 
@@ -91,7 +85,10 @@ class SubPage extends StatelessWidget {
           minimum: const EdgeInsets.only(bottom: 16),
           child: Centered(
             maxWidth: maxWidth,
-            child: Padding(padding: const EdgeInsets.only(top: 8), child: bottom),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: GlassBar(radius: 32, child: bottom),
+            ),
           ),
         ),
         null => null,
@@ -187,6 +184,19 @@ class RoundButton extends StatelessWidget {
   }
 }
 
+class Choice extends StatelessWidget {
+  const Choice({super.key, required this.label, required this.isSelected, required this.onSelected});
+  final Widget label;
+  final bool isSelected;
+  final VoidCallback onSelected;
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: Theme.of(context).copyWith(canvasColor: Colors.transparent),
+    child: ChoiceChip(label: label, selected: isSelected, onSelected: (_) => onSelected()),
+  );
+}
+
 class Tag extends StatelessWidget {
   const Tag(this.label, {super.key, required this.color, required this.background});
   final String label;
@@ -250,7 +260,7 @@ class Panel extends StatelessWidget {
               spacing: 12,
               runSpacing: 6,
               children: [
-                Semantics(header: true, child: Text(title, style: text.titleMedium)),
+                Semantics(header: true, child: Text(title, style: text.titleLarge!.copyWith(fontSize: 18))),
                 ?trailing,
               ],
             ),

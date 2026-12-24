@@ -167,7 +167,7 @@ class _TasksScreenState extends State<TasksScreen> {
                 child: Row(
                   children: [
                     for (final v in TaskView.values)
-                      ChoiceChip(
+                      Choice(
                         label: v == TaskView.overdue && overdue > 0
                             ? Text.rich(
                                 TextSpan(
@@ -176,8 +176,8 @@ class _TasksScreenState extends State<TasksScreen> {
                                 ),
                               )
                             : Text(v.label),
-                        selected: view == v,
-                        onSelected: (_) => widget.view.value = v,
+                        isSelected: view == v,
+                        onSelected: () => widget.view.value = v,
                       ),
                   ],
                 ),

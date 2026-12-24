@@ -150,6 +150,7 @@ class _Person extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(user.name, style: text.headlineMedium!.copyWith(fontSize: 28)),
+                    const SizedBox(height: 6),
                     Text(user.email, style: text.bodyMedium!.copyWith(color: p.ink2)),
                   ],
                 ),

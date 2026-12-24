@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -52,6 +54,7 @@ class TaskForm extends StatefulWidget {
 
 class _TaskFormState extends State<TaskForm> {
   final _form = GlobalKey<FormState>();
+  final _errorPlace = GlobalKey();
   late final _title = TextEditingController(text: widget.initial.title);
   late final _description = TextEditingController(text: widget.initial.description);
   late final _estimate = TextEditingController(text: widget.initial.estimatedMinutes?.toString());
@@ -101,19 +104,27 @@ class _TaskFormState extends State<TaskForm> {
     setState(() => _dueAt = DateTime(date.year, date.month, date.day, time.hour, time.minute).toUtc());
   }
 
+  void _refuse(String reason) {
+    setState(() => _error = reason);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final place = _errorPlace.currentContext;
+      if (place != null) unawaited(Scrollable.ensureVisible(place, duration: const Duration(milliseconds: 200)));
+    });
+  }
+
   void _save() {
     setState(() => _error = null);
     if (!_form.currentState!.validate()) {
-      setState(() => _error = 'Some details need another look.');
+      _refuse('Some details need another look.');
       return;
     }
     final dueChanged = widget.isNew || _dueAt != widget.initial.dueAt;
     if (_dueAt != null && dueChanged && _dueAt!.isBefore(DateTime.now())) {
-      setState(() => _error = 'The due date is in the past. Pick a later one, or leave it empty.');
+      _refuse('The due date is in the past. Pick a later one, or leave it empty.');
       return;
     }
     if (_unit != null && _dueAt == null) {
-      setState(() => _error = 'Set a due date so TaPS knows when the task repeats.');
+      _refuse('Set a due date so TaPS knows when the task repeats.');
       return;
     }
     final steps = [
@@ -121,12 +132,12 @@ class _TaskFormState extends State<TaskForm> {
         if (line.trim().isNotEmpty) line.trim(),
     ];
     if (widget.isNew && (steps.length > _maxSteps || steps.any((s) => s.length > 200))) {
-      setState(() => _error = 'Use at most $_maxSteps steps of up to 200 characters.');
+      _refuse('Use at most $_maxSteps steps of up to 200 characters.');
       return;
     }
     final tags = _tags.text == widget.initial.tags.join(', ') ? widget.initial.tags : splitTags(_tags.text);
     if (tags.any((t) => t.length > 50) || tags.length > 20) {
-      setState(() => _error = 'Use at most 20 tags of up to 50 characters.');
+      _refuse('Use at most 20 tags of up to 50 characters.');
       return;
     }
     final description = _description.text.trim();
@@ -155,7 +166,13 @@ class _TaskFormState extends State<TaskForm> {
 
   int? get _minutes => int.tryParse(_estimate.text);
 
-  InputDecoration _decoration(String label, {bool isFilled = false, String? helper, bool isLong = false}) {
+  InputDecoration _decoration(
+    String label, {
+    bool isFilled = false,
+    String? helper,
+    bool isLong = false,
+    bool isMenu = false,
+  }) {
     if (widget.suggestion == null || !isFilled) {
       return InputDecoration(labelText: label, helperText: helper, alignLabelWithHint: isLong);
     }
@@ -168,7 +185,16 @@ class _TaskFormState extends State<TaskForm> {
         borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(color: good, width: 1.5),
       ),
-      suffixIcon: Icon(Icons.auto_awesome_outlined, size: 18, color: good, semanticLabel: 'Filled in by TaPS'),
+      suffixIcon: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.auto_awesome_outlined, size: 18, color: good, semanticLabel: 'Filled in by TaPS'),
+            if (isMenu) const Icon(Icons.arrow_drop_down),
+          ],
+        ),
+      ),
       suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
     );
   }
@@ -209,7 +235,7 @@ class _TaskFormState extends State<TaskForm> {
           children: [
             if (suggestion != null) _Said(suggestion.said),
             if (widget.notice case final notice?) Callout(text: notice),
-            if (_error case final error?) StatusLine((text: error, isError: true)),
+            if (_error case final error?) StatusLine((text: error, isError: true), key: _errorPlace),
             if (suggestion == null)
               ...essentials
             else
@@ -351,7 +377,7 @@ class _TaskFormState extends State<TaskForm> {
       DropdownButtonFormField<String>(
         isExpanded: true,
         initialValue: knownCategory ? _categoryId : null,
-        decoration: _decoration('Category', isFilled: _categoryId == initial.categoryId),
+        decoration: _decoration('Category', isFilled: _categoryId == initial.categoryId, isMenu: true),
         items: [
           if (widget.isNew) const DropdownMenuItem(value: autoCategory, child: Text('Let TaPS choose')),
           for (final c in store.categories)
@@ -366,7 +392,7 @@ class _TaskFormState extends State<TaskForm> {
       DropdownButtonFormField<int>(
         isExpanded: true,
         initialValue: _importance,
-        decoration: _decoration('Importance', isFilled: _importance == initial.importance),
+        decoration: _decoration('Importance', isFilled: _importance == initial.importance, isMenu: true),
         items: [
           for (final (index, label) in importanceLabels.indexed) DropdownMenuItem(value: index + 1, child: Text(label)),
         ],

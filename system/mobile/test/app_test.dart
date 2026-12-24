@@ -12,6 +12,7 @@ import 'package:taps/ui/task_tile.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 
 import 'fake_server.dart';
+import 'fonts.dart';
 
 void main() {
   setUpAll(zones.initializeTimeZones);
@@ -212,6 +213,21 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('refuses an empty title that is scrolled out of view', (tester) async {
+    server.tasks['t'] = taskJson('t', {'title': 'Report'});
+    await start(tester, size: const Size(390, 500));
+    await openAll(tester);
+    await tap(tester, find.text('Report'));
+    await tap(tester, find.byTooltip('Edit'));
+    await tester.enterText(field('Title'), ' ');
+    await tap(tester, field('Tags, separated by commas'));
+    await tap(tester, find.text('Save task'));
+    expect(find.text('Some details need another look.').hitTestable(), findsOneWidget);
+    expect(find.text('Give the task a title').hitTestable(), findsOneWidget);
+    expect(server.received, isEmpty);
+    await stop(tester);
+  });
+
   testWidgets('a repeating task needs a due date', (tester) async {
     await start(tester);
     await tap(tester, find.byTooltip('Add a task'));
@@ -221,6 +237,7 @@ void main() {
     await tap(tester, find.text('Weekly').last);
     await tap(tester, find.text('Save task'));
     expect(find.textContaining('Set a due date so'), findsOneWidget);
+    expect(server.received, isEmpty);
     await stop(tester);
   });
 
@@ -397,19 +414,6 @@ void main() {
     }
   }
 
-  for (final (name, size, text) in [
-    ('small phone', const Size(320, 640), 1.0),
-    ('phone with text twice as large', const Size(360, 740), 2.0),
-    ('desktop window', const Size(1280, 800), 1.0),
-  ]) {
-    testWidgets('every screen fits a $name', (tester) async {
-      fillWithWorstCase();
-      await start(tester, size: size, text: text);
-      await visitEverything(tester, (screen) async => expect(tester.takeException()?.toString(), isNull, reason: screen));
-      await stop(tester);
-    });
-  }
-
   bool isReadableText(Element element) =>
       element.widget is Text && !_isHidden(element) && !_belongsToDisabledControl(element);
 
@@ -433,6 +437,26 @@ void main() {
       await stop(tester);
     });
   }
+
+  group('with the real fonts', () {
+    setUpAll(loadFonts);
+
+    for (final (name, size, text) in [
+      ('small phone', const Size(320, 640), 1.0),
+      ('phone with text twice as large', const Size(360, 740), 2.0),
+      ('desktop window', const Size(1280, 800), 1.0),
+    ]) {
+      testWidgets('every screen fits a $name', (tester) async {
+        fillWithWorstCase();
+        await start(tester, size: size, text: text);
+        await visitEverything(
+          tester,
+          (screen) async => expect(tester.takeException()?.toString(), isNull, reason: screen),
+        );
+        await stop(tester);
+      });
+    }
+  });
 }
 
 bool _isHidden(Element element) {

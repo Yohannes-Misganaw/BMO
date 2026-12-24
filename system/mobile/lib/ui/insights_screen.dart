@@ -29,11 +29,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
         'Insights',
         actions: [
           for (final (value, label) in [('week', '7 days'), ('month', '30 days')])
-            ChoiceChip(
-              label: Text(label),
-              selected: _period == value,
-              onSelected: (_) => setState(() => _period = value),
-            ),
+            Choice(label: Text(label), isSelected: _period == value, onSelected: () => setState(() => _period = value)),
         ],
       ),
       StatsPanel(key: ValueKey(_period), period: _period),
@@ -310,16 +306,15 @@ class CategoryRates extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
                     children: [
-                      Expanded(child: Text(c['name'] as String, overflow: TextOverflow.ellipsis)),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          '${((c['rate'] as num) * 100).round()}% (${c['completed']} of ${c['total']})',
-                          textAlign: TextAlign.end,
-                          style: monoStyle(13, color: Palette.of(context).ink2),
-                        ),
+                      Text(c['name'] as String),
+                      Text(
+                        '${((c['rate'] as num) * 100).round()}% (${c['completed']} of ${c['total']})',
+                        style: monoStyle(13, color: Palette.of(context).ink2),
                       ),
                     ],
                   ),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taps/data/changes.dart';
+import 'package:taps/data/api.dart';
 import 'package:taps/data/database.dart';
 import 'package:taps/data/models.dart';
 import 'package:taps/data/reminders.dart';
@@ -232,6 +233,61 @@ void main() {
           store.close();
         }
       }
+    });
+
+    test('clears every page, but not what arrived meanwhile, and stops when the server fails', () async {
+      await open(canSchedule: true);
+      var kept = [
+        for (final id in ['a', 'b', 'c', 'd', 'e']) _notification(id),
+      ];
+      server.routes['GET /api/notifications'] = (_) => {
+        'notifications': kept.take(2).toList(),
+        'unreadCount': kept.length,
+        'hasMore': kept.length > 2,
+      };
+      for (final n in [...kept]) {
+        server.routes['POST /api/notifications/${n['id']}/dismiss'] = (_) {
+          if (n == kept.last) {
+            kept = [
+              {..._notification('new'), 'deliveredAt': '2126-01-01T00:00:00.000Z'},
+            ];
+          } else {
+            kept = [...kept]..remove(n);
+          }
+          return const {};
+        };
+      }
+      await center.refresh();
+      await center.dismissAll();
+      expect([for (final n in center.notifications) n.title], ['new']);
+
+      server.routes['POST /api/notifications/${kept.single['id']}/dismiss'] = (_) =>
+          throw const ApiException(500, 'broken', 'Not now');
+      await center.dismissAll();
+      expect((center.notifications.length, center.error), (1, 'Not now'));
+    });
+
+    test('loads again when the connection returns or the list is opened', () async {
+      await open(canSchedule: true);
+      Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+      Future<void> fail() async {
+        server.failure = Failure.unreachable;
+        await center.refresh();
+        expect(center.error, isNotNull);
+      }
+
+      await fail();
+      await store.sync();
+      server.failure = Failure.none;
+      await store.sync();
+      await settle();
+      expect(center.error, isNull);
+
+      await fail();
+      server.failure = Failure.none;
+      center.show(isShown: true);
+      await settle();
+      expect(center.error, isNull);
     });
 
     test('drops a reminder that was already handled elsewhere', () async {

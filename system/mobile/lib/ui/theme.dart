@@ -153,6 +153,7 @@ ThemeData buildTheme(Brightness brightness) {
     surfaceTint: Colors.transparent,
   );
   TextStyle type(double size, FontWeight weight, {double height = 1.4, double spacing = 0, Color? color}) => TextStyle(
+    fontFamily: 'Urbanist',
     fontSize: size,
     fontWeight: weight,
     height: height,
@@ -161,7 +162,7 @@ ThemeData buildTheme(Brightness brightness) {
   );
   final label = type(15, FontWeight.w600, height: 1.2);
   const pill = StadiumBorder();
-  const buttonPadding = EdgeInsets.symmetric(horizontal: 20, vertical: 13);
+  const buttonPadding = EdgeInsets.symmetric(horizontal: 20, vertical: 15);
   OutlineInputBorder field(Color color, [double width = 1]) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(16),
     borderSide: BorderSide(color: color, width: width),
@@ -177,7 +178,7 @@ ThemeData buildTheme(Brightness brightness) {
       headlineMedium: type(32, FontWeight.w300, height: 1.12, spacing: -0.03),
       headlineSmall: type(24, FontWeight.w600, height: 1.25),
       titleLarge: type(20, FontWeight.w600, height: 1.3),
-      titleMedium: type(18, FontWeight.w600, height: 1.3),
+      titleMedium: type(16, FontWeight.w500),
       titleSmall: type(15, FontWeight.w600),
       bodyLarge: type(16, FontWeight.w500),
       bodyMedium: type(15, FontWeight.w500),

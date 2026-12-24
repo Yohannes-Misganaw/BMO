@@ -156,7 +156,10 @@ class SystemNotifier implements Notifier {
 
 class ReminderCenter extends ChangeNotifier {
   ReminderCenter({required this.store, required this.notifier, required this.timezone}) {
-    store.addListener(_tasksChanged);
+    _wasOnline = store.online;
+    store
+      ..addListener(_tasksChanged)
+      ..addListener(_connectionChanged);
   }
 
   static const _pollEvery = Duration(minutes: 1);
@@ -176,6 +179,7 @@ class ReminderCenter extends ChangeNotifier {
   String _scheduled = '';
   bool _asked = false;
   bool _isShown = false;
+  late bool _wasOnline;
   Timer? _poll;
   Timer? _debounce;
   bool _closed = false;
@@ -196,7 +200,9 @@ class ReminderCenter extends ChangeNotifier {
     _closed = true;
     pause();
     _debounce?.cancel();
-    store.removeListener(_tasksChanged);
+    store
+      ..removeListener(_tasksChanged)
+      ..removeListener(_connectionChanged);
     super.dispose();
   }
 
@@ -204,6 +210,12 @@ class ReminderCenter extends ChangeNotifier {
     if (identical(_scheduledFrom, store.tasks) || _closed) return;
     _debounce?.cancel();
     _debounce = Timer(const Duration(seconds: 2), () => unawaited(_schedule()));
+  }
+
+  void _connectionChanged() {
+    final isBack = store.online && !_wasOnline;
+    _wasOnline = store.online;
+    if (isBack && !_closed) unawaited(refresh());
   }
 
   Future<bool> allowNotifications() async {
@@ -265,7 +277,7 @@ class ReminderCenter extends ChangeNotifier {
 
   void show({required bool isShown}) {
     _isShown = isShown;
-    if (isShown) unawaited(markRead());
+    if (isShown) unawaited(refresh());
   }
 
   Future<void> _fetchPlan() async {
@@ -354,11 +366,13 @@ class ReminderCenter extends ChangeNotifier {
   Future<bool> dismiss(AppNotification item) => _act(item, () => _dismissOnServer(item));
 
   Future<void> dismissAll() async {
+    final newest = notifications.where((n) => n.channels.inApp).firstOrNull?.deliveredAt;
+    if (newest == null) return;
     try {
       while (!_closed) {
         final shown = [
           for (final n in notifications)
-            if (n.channels.inApp) n,
+            if (n.channels.inApp && !n.deliveredAt.isAfter(newest)) n,
         ];
         if (shown.isEmpty) {
           if (!hasMore) break;
