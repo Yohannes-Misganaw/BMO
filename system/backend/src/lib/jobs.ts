@@ -1,3 +1,5 @@
+import { reportError } from "./report-error.js";
+
 const STOP_TIMEOUT_MS = 10_000;
 
 export function startJob(
@@ -10,7 +12,7 @@ export function startJob(
   const tick = () => {
     current ??= Promise.resolve()
       .then(run)
-      .catch((error: unknown) => console.error(`${name} failed`, error))
+      .catch((error: unknown) => reportError(`${name} failed`, error))
       .finally(() => {
         current = null;
       });

@@ -79,6 +79,18 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 | `GET /reminders?taskId=` | A task's upcoming reminders | FR-119 |
 | `POST /devices`, `DELETE /devices/:token` | Register or remove a push token for the mobile/desktop app | FR-129 |
 
+Administration (`/api/admin`, needs a token from `POST /auth/admin/login`):
+
+| Method & path | Purpose | Requirement |
+| --- | --- | --- |
+| `POST /auth/admin/login` (public) | Administrator sign-in, 12-hour session | FR-143 |
+| `GET /admin/overview` | Active users, uptime, AI calls and estimated cost, service status | FR-144 |
+| `GET /admin/errors` | Recent errors, repeats grouped | FR-144 |
+| `GET/PATCH /admin/quotas` | Daily AI limits per user, and who is near or at one | FR-145 |
+| `GET /admin/users`, `GET /admin/users/:id` | Find an account; its details and history | FR-146 |
+| `POST /admin/users/:id/suspend`, `POST /admin/users/:id/lift-suspension` | Block or unblock an account; suspending needs `{ "reason" }` | FR-146 |
+| `GET /admin/actions` | Audit log of suspensions and limit changes | FR-146 |
+
 `GET /tasks` query: `view=today|upcoming|overdue|all`, `categoryId`, `tag`, `completed`, `minPriority`,
 `dueFrom`, `dueTo`, `q`, `sort=priority|due|created|title`, `order=asc|desc`, `limit`, `offset`.
 
@@ -96,6 +108,24 @@ override and recomputes (FR-123).
   `deletion_scheduled`; sending `"restore": true` with the right password cancels the deletion.
 - Working hours are optional. When set, reminders are planned where they overlap the delivery window; if they do not
   overlap, the delivery window applies alone.
+
+### Administration (FR-143–FR-146)
+
+Give an existing account the role, then sign in at `/admin/login`:
+
+```bash
+cd backend && pnpm run admin someone@example.com            # add --revoke to take it away
+docker compose exec backend node dist/cli/admin-role.js someone@example.com
+```
+
+- An ordinary sign-in never reaches the admin routes, even for an administrator. The admin routes return account facts
+  and counts, never task content.
+- A limit set by an administrator applies at once and replaces the one from the environment.
+- After 10 failed sign-ins for an account from one address, both sign-in routes refuse it for 15 minutes.
+- Suspending signs the user out everywhere and stops their reminders. Administrators cannot be suspended this way.
+- Uptime is the share of minutes in the last 30 days in which the backend recorded a heartbeat, counted from the first.
+- Cost is estimated from the token counts OpenAI returns and the `OPENAI_*_PRICE_PER_MILLION` settings.
+- Error entries keep the route or job and the message, without identifiers or rejected values, for 30 days.
 
 ### Export and import (FR-141, FR-142)
 

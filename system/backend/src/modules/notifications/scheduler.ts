@@ -1,4 +1,5 @@
 import { type Db, withTransaction } from "../../db/pool.js";
+import { reportError } from "../../lib/report-error.js";
 import { type AiClient, AiUnavailableError } from "../ai/client.js";
 import type { AiQuota } from "../ai/quota.js";
 import { type PushSender, type RetryOptions, sendWithRetry } from "./push.js";
@@ -89,7 +90,7 @@ export class ReminderScheduler {
       await this.deliverDue();
       await this.sendPendingPush();
     } catch (error) {
-      console.error("Reminder scheduler tick failed", error);
+      reportError("Reminder scheduler tick failed", error);
     }
   }
 
@@ -127,7 +128,7 @@ export class ReminderScheduler {
       try {
         if (await this.planTask(row)) planned += 1;
       } catch (error) {
-        console.error(`Planning reminders for task ${row.task_id} failed`, error);
+        reportError("Planning reminders failed", error);
       }
     }
     return planned;
@@ -189,7 +190,7 @@ export class ReminderScheduler {
           .slice(0, row.max_reminders);
         return { reminders, source: plan.source };
       } catch (error) {
-        if (!(error instanceof AiUnavailableError)) console.error("Unexpected reminder planning error", error);
+        if (!(error instanceof AiUnavailableError)) reportError("Unexpected reminder planning error", error);
         await this.quota.refund(logId);
       }
     }

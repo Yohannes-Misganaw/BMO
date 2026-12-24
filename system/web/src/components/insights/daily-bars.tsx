@@ -8,30 +8,38 @@ const fullDay = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "s
 const monthDay = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 
 const asDate = (day: string) => new Date(`${day}T00:00:00Z`);
-const tasks = (count: number) => `${count} ${count === 1 ? "task" : "tasks"}`;
-
-export function DailyBars({ days }: { days: { date: string; completed: number }[] }) {
+export function DailyBars({
+  days,
+  label,
+  column,
+  noun,
+}: {
+  days: { date: string; count: number }[];
+  label: string;
+  column: string;
+  noun: string;
+}) {
   const [active, setActive] = useState<number | null>(null);
-  const max = Math.max(1, ...days.map((d) => d.completed));
+  const max = Math.max(1, ...days.map((d) => d.count));
   const compact = days.length > 7;
   const shown = active === null ? null : days[active];
 
   return (
     <figure>
       <div className="relative" onPointerLeave={() => setActive(null)}>
-        <div className="flex border-b border-slate-300" style={{ height: HEIGHT }} role="img" aria-label="Completed tasks per day">
+        <div className="flex border-b border-slate-300" style={{ height: HEIGHT }} role="img" aria-label={label}>
           {days.map((day, index) => (
             <div
               key={day.date}
               className="flex h-full flex-1 flex-col items-center justify-end px-px"
               onPointerEnter={() => setActive(index)}
             >
-              {day.completed === max && index === days.findIndex((d) => d.completed === max) && active === null && (
-                <span className="mb-1 text-xs text-slate-600">{day.completed}</span>
+              {day.count === max && index === days.findIndex((d) => d.count === max) && active === null && (
+                <span className="mb-1 text-xs text-slate-600">{day.count}</span>
               )}
               <div
                 className={`w-full max-w-6 rounded-t bg-indigo-600 ${active !== null && active !== index ? "opacity-40" : ""}`}
-                style={{ height: (day.completed / max) * (HEIGHT - 24) }}
+                style={{ height: (day.count / max) * (HEIGHT - 24) }}
               />
             </div>
           ))}
@@ -41,7 +49,7 @@ export function DailyBars({ days }: { days: { date: string; completed: number }[
             className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-xs text-white"
             style={{ left: `clamp(4rem, ${((active + 0.5) / days.length) * 100}%, calc(100% - 4rem))` }}
           >
-            {fullDay.format(asDate(shown.date))}: {tasks(shown.completed)}
+            {fullDay.format(asDate(shown.date))}: {`${shown.count} ${shown.count === 1 ? noun : `${noun}s`}`}
           </p>
         )}
         <div className="flex text-xs text-slate-500" aria-hidden>
@@ -62,14 +70,14 @@ export function DailyBars({ days }: { days: { date: string; completed: number }[
           <thead>
             <tr>
               <th className="py-0.5 font-medium">Day</th>
-              <th className="py-0.5 text-right font-medium">Completed</th>
+              <th className="py-0.5 text-right font-medium">{column}</th>
             </tr>
           </thead>
           <tbody className="tabular-nums">
             {days.map((day) => (
               <tr key={day.date} className="border-t border-slate-100">
                 <td className="py-0.5">{fullDay.format(asDate(day.date))}</td>
-                <td className="py-0.5 text-right">{day.completed}</td>
+                <td className="py-0.5 text-right">{day.count}</td>
               </tr>
             ))}
           </tbody>

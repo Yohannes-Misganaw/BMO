@@ -1,7 +1,9 @@
 import express, { type Request, type RequestHandler, Router } from "express";
 import { z } from "zod";
 import { getAuth } from "../../middleware/auth.js";
+import { limitFailedLogins } from "../../middleware/rate-limit.js";
 import { badRequest, notFound } from "../../lib/errors.js";
+import { reportError } from "../../lib/report-error.js";
 import { parseWith } from "../../lib/validate.js";
 import { detectAvatarType, MAX_AVATAR_BYTES } from "../account/avatar.js";
 import type { AuthService, ClientInfo } from "./service.js";
@@ -69,15 +71,21 @@ function clientInfo(req: Request): ClientInfo {
 
 export function authRoutes(service: AuthService, requireAuth: RequestHandler): Router {
   const router = Router();
+  const failedLogins = limitFailedLogins();
 
   router.post("/register", async (req, res) => {
     const body = parseWith(registerSchema, req.body);
     res.status(201).json(await service.register(body, clientInfo(req)));
   });
 
-  router.post("/login", async (req, res) => {
+  router.post("/login", failedLogins, async (req, res) => {
     const body = parseWith(loginSchema, req.body);
     res.json(await service.login(body.identifier, body.password, clientInfo(req), body.restore));
+  });
+
+  router.post("/admin/login", failedLogins, async (req, res) => {
+    const body = parseWith(loginSchema.omit({ restore: true }), req.body);
+    res.json(await service.adminLogin(body.identifier, body.password, clientInfo(req)));
   });
 
   router.post("/refresh", async (req, res) => {
@@ -131,7 +139,7 @@ export function authRoutes(service: AuthService, requireAuth: RequestHandler): R
     const { email } = parseWith(forgotSchema, req.body);
     void service
       .requestPasswordReset(email)
-      .catch((error: unknown) => console.error("Password reset email failed", error));
+      .catch((error: unknown) => reportError("Password reset email failed", error));
     res.status(202).json({ message: "If that address has an account, a reset link is on its way." });
   });
 

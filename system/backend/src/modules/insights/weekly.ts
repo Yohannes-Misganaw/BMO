@@ -1,4 +1,5 @@
 import { type Db, type Queryable, withTransaction } from "../../db/pool.js";
+import { reportError } from "../../lib/report-error.js";
 import { type AiClient, AiUnavailableError, type WeeklyReviewRequest } from "../ai/client.js";
 import type { AiQuota } from "../ai/quota.js";
 
@@ -83,7 +84,7 @@ export class WeeklyReviewService {
         await this.generate(user.user_id, user.timezone);
         generated += 1;
       } catch (error) {
-        console.error(`Weekly review for user ${user.user_id} failed`, error);
+        reportError("Weekly review failed", error);
       }
     }
     return generated;

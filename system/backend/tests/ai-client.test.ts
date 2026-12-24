@@ -2,26 +2,31 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AiUnavailableError, HttpAiClient } from "../src/modules/ai/client.js";
+import type { ProviderUsage } from "../src/modules/ai/usage.js";
 
 let server: Server;
 let reply = "";
 let status = 200;
 let received: { token: string | undefined; body: unknown } | null = null;
 let client: HttpAiClient;
+let usageHeader: string | null = null;
+let usage: ProviderUsage[] = [];
 
 beforeAll(async () => {
   server = createServer((req, res) => {
     let raw = "";
     req.on("data", (chunk: Buffer) => (raw += chunk.toString()));
     req.on("end", () => {
-      received = { token: req.headers["x-internal-token"] as string | undefined, body: JSON.parse(raw) };
-      res.writeHead(status, { "content-type": "application/json" });
+      received = { token: req.headers["x-internal-token"] as string | undefined, body: raw ? JSON.parse(raw) : null };
+      res.writeHead(status, { "content-type": "application/json", ...(usageHeader && { "x-openai-usage": usageHeader }) });
       res.end(reply);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
-  client = new HttpAiClient(`http://127.0.0.1:${port}`, "token", 2000);
+  client = new HttpAiClient(`http://127.0.0.1:${port}`, "token", 2000, async (call) => {
+    usage.push(call);
+  });
 });
 
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -46,6 +51,8 @@ const recommend = () =>
 beforeEach(() => {
   status = 200;
   received = null;
+  usageHeader = null;
+  usage = [];
 });
 
 describe("HttpAiClient.recommend", () => {
@@ -83,5 +90,28 @@ describe("HttpAiClient.recommend", () => {
   ])("treats %s as the AI being unavailable", async (_label, body) => {
     reply = body;
     await expect(recommend()).rejects.toBeInstanceOf(AiUnavailableError);
+  });
+});
+
+describe("HttpAiClient usage and health", () => {
+  it("passes on the tokens OpenAI used, and ignores a missing or malformed count", async () => {
+    reply = JSON.stringify({ items: [{ id: "a", rationale: "Because." }], source: "openai" });
+    usageHeader = "120,8";
+    await recommend();
+    usageHeader = "many";
+    await recommend();
+    usageHeader = null;
+    await recommend();
+    expect(usage).toEqual([{ operation: "recommend", promptTokens: 120, completionTokens: 8 }]);
+  });
+
+  it("reports health, and null when the service answers badly", async () => {
+    reply = JSON.stringify({ status: "ok", llm: true });
+    expect(await client.health()).toEqual({ llm: true });
+    status = 500;
+    expect(await client.health()).toBeNull();
+    status = 200;
+    reply = "nonsense";
+    expect(await client.health()).toBeNull();
   });
 });
