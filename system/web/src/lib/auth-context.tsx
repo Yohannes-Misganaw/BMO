@@ -124,7 +124,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const changedElsewhere = (event: StorageEvent) => {
       if (event.key !== USER_KEY && event.key !== null) return;
       const remembered = rememberedUser();
-      if (!remembered) clearEntry();
+      if (!remembered || remembered.id !== store.current?.userId) clearEntry();
       setCurrentUser(remembered);
     };
     window.addEventListener("storage", changedElsewhere);
