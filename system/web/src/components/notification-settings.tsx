@@ -1,6 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  inputClass as input,
+  primaryButton as primary,
+  secondaryButton as secondary,
+  type Status,
+  StatusLine,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 import type { Category, CategoryOverride, Channels, Preferences } from "@/lib/types";
 
@@ -10,26 +17,7 @@ const CHANNEL_LABELS: { key: keyof Channels; label: string; hint: string }[] = [
   { key: "push", label: "Push", hint: "Phone and desktop apps (available once the mobile app ships)" },
 ];
 
-const input = "rounded-lg border border-slate-300 px-2 py-1.5 text-sm";
-const primary = "rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50";
-const secondary = "rounded-lg px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-50";
-
-type Status = { kind: "error" | "ok"; text: string } | null;
-
 const MIDNIGHT = "24:00";
-
-function StatusLine({ status }: { status: Status }) {
-  if (!status) return null;
-  return status.kind === "error" ? (
-    <p role="alert" className="text-sm text-rose-700">
-      {status.text}
-    </p>
-  ) : (
-    <p role="status" className="text-sm text-emerald-700">
-      {status.text}
-    </p>
-  );
-}
 
 function ChannelBoxes({
   value,

@@ -133,7 +133,7 @@ const overrideSchema = z
 
 const categoryIdSchema = z.string().uuid();
 
-async function markUnplanned(q: Queryable, userId: string, categoryId?: string): Promise<void> {
+export async function markUnplanned(q: Queryable, userId: string, categoryId?: string): Promise<void> {
   await q.query(
     `UPDATE tasks SET reminders_planned_at = NULL
      WHERE user_id = $1 AND NOT is_completed AND ($2::uuid IS NULL OR category_id = $2)`,

@@ -42,7 +42,7 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 
 | Module | Command |
 | --- | --- |
-| Backend | `pnpm typecheck && pnpm lint && pnpm test` (needs the db container) |
+| Backend | `pnpm typecheck && pnpm lint && pnpm test` (needs the db container; test files run in parallel, each worker in its own `taps_test_w<n>` database) |
 | AI service | `uv run flake8 && uv run pytest` |
 | Web | `pnpm lint && pnpm build` |
 
@@ -52,6 +52,10 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 | --- | --- | --- |
 | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh` (public) | Accounts, JWT + rotating refresh token | FR-101, FR-102, NFR-213 |
 | `GET /auth/me`, `POST /auth/logout` | Current user, end session | FR-102 |
+| `PATCH /auth/me` | Display name, email (needs `password`), time zone, working hours | FR-103 |
+| `GET/PUT/DELETE /auth/me/avatar` | Profile picture: raw PNG, JPEG or WebP body, up to 1 MB | FR-103 |
+| `POST /auth/password/forgot`, `POST /auth/password/reset` (public) | Email a single-use reset link; set a new password | FR-104 |
+| `DELETE /auth/me` | Schedule account deletion; body `{ "password" }` | FR-105 |
 | `GET /auth/sessions`, `DELETE /auth/sessions[/:id]` | List / revoke sessions | FR-106 |
 | `GET/POST /tasks`, `GET/PATCH/DELETE /tasks/:id` | Task CRUD, views, filters, search, sort | FR-108–FR-112, FR-126–FR-128 |
 | `POST /tasks/:id/duplicate` | Duplicate a task (steps reset; a repeating task starts its own series) | FR-113 |
@@ -60,6 +64,8 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 | `GET/POST/PATCH/DELETE /categories` | Default + custom categories | FR-124 |
 | `GET /tags?prefix=` | Tag autocomplete | FR-125 |
 | `POST /ai/parse` | Natural-language → task suggestion, quota-limited | FR-107, FR-116–FR-118, NFR-218 |
+| `GET /data/export?format=json\|csv` | Download every task | FR-141 |
+| `POST /data/import/preview`, `POST /data/import` | Check a file, then create its tasks; body `{ "format", "content" }` | FR-142 |
 | `GET /dashboard` | Counts (pending, done today, overdue, upcoming), upcoming tasks, latest daily plan | FR-132 |
 | `GET/POST /recommendations/daily` | Latest daily plan and whether a new one is due / generate one now | FR-120 |
 | `GET/PATCH /preferences` | Daily plan time and focus budget; reminder window, limits and channels | FR-120, FR-130 |
@@ -75,6 +81,42 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 
 `PATCH /tasks/:id` with `priorityScore: <0-100>` pins a manual priority; `priorityScore: null` clears the
 override and recomputes (FR-123).
+
+### Accounts (FR-103–FR-105)
+
+- Reset links last one hour, work once, and are limited to three an hour per account. The answer is the same whether
+  or not the address has an account. Resetting signs out every session.
+- Email goes through `SMTP_URL`. Without it, development prints the message to the backend log; production logs an
+  error instead of the link.
+- Deleting an account signs it out everywhere, stops its reminders and sets its removal date 29 days ahead. An hourly
+  job then deletes the user and everything that belongs to it. Until then, `POST /auth/login` answers 403
+  `deletion_scheduled`; sending `"restore": true` with the right password cancels the deletion.
+- Working hours are optional. When set, reminders are planned where they overlap the delivery window; if they do not
+  overlap, the delivery window applies alone.
+
+### Export and import (FR-141, FR-142)
+
+An import only creates tasks; it never changes existing ones, so importing the same file twice duplicates its tasks.
+Categories are matched by name and created when missing. Records that fail validation are skipped and reported with
+their position in the file. A file can hold up to 10,000 tasks.
+
+JSON files must be TaPS exports (`{ "format": "taps-export", "version": 1, "tasks": [...] }`). CSV files need a header
+row; only `title` is required and column order does not matter:
+
+| Column | Value |
+| --- | --- |
+| `title`, `description` | Text |
+| `due_at`, `completed_at`, `created_at` | ISO 8601 with a UTC offset, such as `2027-01-15T17:00:00+03:00` |
+| `estimated_minutes` | Whole number |
+| `importance` | 1 to 5, default 3 |
+| `category` | Category name, default Personal |
+| `tags` | Comma separated |
+| `priority_score`, `priority_overridden` | 0 to 100; `true` when the score was set by hand |
+| `is_completed` | `true` or `false` |
+| `repeat_unit`, `repeat_interval` | `day`, `week` or `month`; 1 to 365. Needs `due_at` |
+| `steps` | One per line, `[x]` for done and `[ ]` for open |
+
+Exported cells that a spreadsheet would run as a formula start with an apostrophe, which import removes again.
 
 ### Daily recommendation (FR-120)
 

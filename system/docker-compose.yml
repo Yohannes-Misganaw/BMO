@@ -40,6 +40,9 @@ services:
       AI_DAILY_RECOMMENDATION_QUOTA: ${AI_DAILY_RECOMMENDATION_QUOTA:-10}
       AI_DAILY_REMINDER_QUOTA: ${AI_DAILY_REMINDER_QUOTA:-50}
       REMINDER_TICK_MS: ${REMINDER_TICK_MS:-30000}
+      WEB_URL: ${WEB_URL:-http://localhost:3000}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-TaPS <no-reply@taps.local>}
       CORS_ORIGINS: http://localhost:3000
     ports:
       - "127.0.0.1:4000:4000"

@@ -105,15 +105,17 @@ export class ReminderScheduler {
     const candidates = await this.db.query<PlanRow>(
       `SELECT t.task_id, t.user_id, t.xmin::text AS version, t.title, t.due_at, t.estimated_minutes, t.importance,
               t.priority_score, c.name AS category_name, u.timezone,
-              to_char(COALESCE(o.window_start, p.window_start), 'HH24:MI') AS window_start,
-              to_char(COALESCE(o.window_end, p.window_end), 'HH24:MI') AS window_end,
+              to_char(w.window_start, 'HH24:MI') AS window_start, to_char(w.window_end, 'HH24:MI') AS window_end,
               COALESCE(o.max_reminders_per_task, p.max_reminders_per_task) AS max_reminders
        FROM tasks t
        JOIN users u ON u.user_id = t.user_id
        JOIN categories c ON c.category_id = t.category_id
        JOIN notification_preferences p ON p.user_id = t.user_id
        LEFT JOIN category_notification_preferences o ON o.category_id = t.category_id
+       CROSS JOIN LATERAL taps_planning_window(
+         COALESCE(o.window_start, p.window_start), COALESCE(o.window_end, p.window_end), u.work_start, u.work_end) w
        WHERE t.reminders_planned_at IS NULL AND NOT t.is_completed
+         AND u.account_status = 'active' AND u.deletion_scheduled_at IS NULL
          AND t.due_at > now() AND t.due_at < now() + $1::interval
        ORDER BY t.due_at
        LIMIT $2`,
@@ -226,6 +228,7 @@ export class ReminderScheduler {
          JOIN notification_preferences p ON p.user_id = r.user_id
          LEFT JOIN category_notification_preferences o ON o.category_id = t.category_id
          WHERE r.status IN ('scheduled', 'snoozed') AND r.scheduled_at <= now()
+           AND u.account_status = 'active' AND u.deletion_scheduled_at IS NULL
          ORDER BY r.scheduled_at
          LIMIT $1
          FOR UPDATE OF r SKIP LOCKED`,

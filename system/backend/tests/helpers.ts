@@ -4,6 +4,7 @@ import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { runMigrations } from "../src/db/migrator.js";
 import { createPool, type Db } from "../src/db/pool.js";
+import { workerDatabaseUrl } from "./databases.js";
 import {
   type AiClient,
   AiUnavailableError,
@@ -13,6 +14,7 @@ import {
   type ReminderPlan,
   type ReminderPlanRequest,
 } from "../src/modules/ai/client.js";
+import type { Mail, Mailer } from "../src/modules/mail/mailer.js";
 
 export class FakeAiClient implements AiClient {
   available = true;
@@ -65,14 +67,23 @@ export class FakeAiClient implements AiClient {
   }
 }
 
-export type TestContext = { app: Express; db: Db; ai: FakeAiClient };
+export class FakeMailer implements Mailer {
+  sent: Mail[] = [];
+
+  async send(mail: Mail): Promise<void> {
+    this.sent.push(mail);
+  }
+}
+
+export type TestContext = { app: Express; db: Db; ai: FakeAiClient; mailer: FakeMailer };
 
 export async function setup(): Promise<TestContext> {
   const config = loadConfig();
-  const db = createPool(config.DATABASE_URL);
+  const db = createPool(workerDatabaseUrl(config.DATABASE_URL, process.env.VITEST_POOL_ID ?? "1"));
   await runMigrations(db);
   const ai = new FakeAiClient();
-  return { app: createApp({ config, db, ai }), db, ai };
+  const mailer = new FakeMailer();
+  return { app: createApp({ config, db, ai, mailer }), db, ai, mailer };
 }
 
 export async function resetDb(db: Db): Promise<void> {

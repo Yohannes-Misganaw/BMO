@@ -14,12 +14,15 @@ import { categoryRoutes } from "./modules/categories/routes.js";
 import { preferenceRoutes } from "./modules/dashboard/preferences.js";
 import { RecommendationService } from "./modules/dashboard/recommendations.js";
 import { dashboardRoutes, recommendationRoutes } from "./modules/dashboard/routes.js";
+import { dataRoutes } from "./modules/data/routes.js";
+import { DataService } from "./modules/data/service.js";
+import type { Mailer } from "./modules/mail/mailer.js";
 import { deviceRoutes, notificationRoutes, reminderRoutes } from "./modules/notifications/routes.js";
 import { tagRoutes, taskRoutes } from "./modules/tasks/routes.js";
 import { TaskService } from "./modules/tasks/service.js";
 import { SubtaskService } from "./modules/tasks/subtasks.js";
 
-export type AppDeps = { config: Config; db: Db; ai: AiClient };
+export type AppDeps = { config: Config; db: Db; ai: AiClient; mailer: Mailer };
 
 export function createQuota(db: Db, config: Config): AiQuota {
   return new AiQuota(db, {
@@ -29,16 +32,15 @@ export function createQuota(db: Db, config: Config): AiQuota {
   });
 }
 
-export function createApp({ config, db, ai }: AppDeps): Express {
+export function createApp({ config, db, ai, mailer }: AppDeps): Express {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use(helmet());
   app.use(cors({ origin: config.CORS_ORIGINS.split(",").map((o) => o.trim()) }));
-  app.use(express.json({ limit: "1mb" }));
 
   const requireAuth = createAuthMiddleware(db, config.JWT_SECRET);
-  const authService = new AuthService(db, config);
+  const authService = new AuthService(db, config, mailer);
   const taskService = new TaskService(db, ai);
   const quota = createQuota(db, config);
   const recommendations = new RecommendationService(db, ai, quota, taskService);
@@ -48,6 +50,8 @@ export function createApp({ config, db, ai }: AppDeps): Express {
     res.json({ status: "ok" });
   });
 
+  app.use("/api/data", requireAuth, dataRoutes(new DataService(db, taskService)));
+  app.use(express.json({ limit: "1mb" }));
   app.use("/api/auth", authRoutes(authService, requireAuth));
   app.use("/api/tasks", requireAuth, taskRoutes(taskService, new SubtaskService(db)));
   app.use("/api/tags", requireAuth, tagRoutes(taskService));

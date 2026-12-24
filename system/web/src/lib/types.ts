@@ -5,6 +5,9 @@ export type User = {
   displayName: string | null;
   timezone: string;
   role: "user" | "admin";
+  workStart: string | null;
+  workEnd: string | null;
+  avatarUpdatedAt: string | null;
   createdAt: string;
 };
 
@@ -108,4 +111,23 @@ export type ScheduledReminder = {
   scheduledAt: string;
   status: "scheduled" | "snoozed";
   message: string | null;
+};
+
+export type Session = {
+  id: string;
+  deviceInfo: string | null;
+  ipAddress: string | null;
+  lastActiveAt: string;
+  createdAt: string;
+  expiresAt: string;
+  current: boolean;
+};
+
+export type SkippedRecord = { record: number; title: string | null; reason: string };
+
+export type ImportPreview = {
+  total: number;
+  tasks: { title: string; dueAt: string | null; category: string; isCompleted: boolean; steps: number }[];
+  newCategories: string[];
+  skipped: SkippedRecord[];
 };

@@ -1,0 +1,205 @@
+"use client";
+
+import { useState } from "react";
+import { Avatar } from "@/components/avatar";
+import {
+  failure,
+  inputClass,
+  LabeledInput,
+  Panel,
+  primaryButton,
+  secondaryButton,
+  type Status,
+  StatusLine,
+  success,
+} from "@/components/ui";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import type { User } from "@/lib/types";
+
+const MAX_PICTURE_BYTES = 1024 * 1024;
+const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+function timeZones(current: string): string[] {
+  const all = Intl.supportedValuesOf("timeZone");
+  return all.includes(current) ? all : [current, ...all];
+}
+
+export function ProfilePanel({ user }: { user: User }) {
+  const { setUser } = useAuth();
+  const [form, setForm] = useState({
+    displayName: user.displayName ?? "",
+    email: user.email,
+    timezone: user.timezone,
+    hasHours: user.workStart !== null,
+    workStart: user.workStart ?? "09:00",
+    workEnd: user.workEnd ?? "17:00",
+    password: "",
+  });
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(null);
+  const [pictureStatus, setPictureStatus] = useState<Status>(null);
+  const emailChanged = form.email.trim().toLowerCase() !== user.email.toLowerCase();
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (form.hasHours && form.workStart >= form.workEnd) {
+      setStatus({ kind: "error", text: "Working hours must start before they end." });
+      return;
+    }
+    setBusy(true);
+    setStatus(null);
+    try {
+      const res = await api<{ user: User }>("/api/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify({
+          displayName: form.displayName.trim() || null,
+          timezone: form.timezone,
+          workHours: form.hasHours ? { start: form.workStart, end: form.workEnd } : null,
+          ...(emailChanged && { email: form.email.trim(), password: form.password }),
+        }),
+      });
+      setUser(res.user);
+      setForm((f) => ({ ...f, password: "" }));
+      setStatus(success("Profile saved."));
+    } catch (error) {
+      setStatus(failure(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changePicture(file: File | null) {
+    if (file && !PICTURE_TYPES.includes(file.type)) {
+      setPictureStatus({ kind: "error", text: "Use a PNG, JPEG or WebP image." });
+      return;
+    }
+    if (file && file.size > MAX_PICTURE_BYTES) {
+      setPictureStatus({ kind: "error", text: "Use an image smaller than 1 MB." });
+      return;
+    }
+    setPictureStatus(null);
+    try {
+      const res = await api<{ user: User }>(
+        "/api/auth/me/avatar",
+        file ? { method: "PUT", body: file, headers: { "content-type": file.type } } : { method: "DELETE" },
+      );
+      setUser(res.user);
+    } catch (error) {
+      setPictureStatus(failure(error));
+    }
+  }
+
+  return (
+    <Panel title="Profile">
+      <div className="mb-5 flex items-center gap-4">
+        <Avatar user={user} size={56} />
+        <div>
+          <div className="flex items-center gap-1">
+            <label className={`${secondaryButton} cursor-pointer focus-within:ring-2 focus-within:ring-indigo-500`}>
+              Change picture
+              <input
+                type="file"
+                accept={PICTURE_TYPES.join(",")}
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void changePicture(file);
+                }}
+              />
+            </label>
+            {user.avatarUpdatedAt && (
+              <button type="button" className={secondaryButton} onClick={() => void changePicture(null)}>
+                Remove
+              </button>
+            )}
+          </div>
+          <StatusLine status={pictureStatus} />
+        </div>
+      </div>
+
+      <form onSubmit={save} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <LabeledInput
+            label="Display name"
+            value={form.displayName}
+            maxLength={100}
+            autoComplete="name"
+            onChange={(e) => setForm({ ...form, displayName: e.target.value })}
+            className="w-full"
+          />
+          <LabeledInput
+            label="Email"
+            type="email"
+            required
+            value={form.email}
+            autoComplete="email"
+            onChange={(e) => setForm({ ...form, email: e.target.value })}
+            className="w-full"
+          />
+          {emailChanged && (
+            <LabeledInput
+              label="Current password, to change the email"
+              type="password"
+              required
+              value={form.password}
+              autoComplete="current-password"
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              className="w-full"
+            />
+          )}
+          <label className="block text-sm text-slate-600">
+            <span className="block text-xs font-medium">Time zone</span>
+            <select
+              value={form.timezone}
+              onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+              className={`${inputClass} mt-1 w-full`}
+            >
+              {timeZones(form.timezone).map((zone) => (
+                <option key={zone}>{zone}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <fieldset>
+          <legend className="sr-only">Working hours</legend>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={form.hasHours}
+              onChange={(e) => setForm({ ...form, hasHours: e.target.checked })}
+            />
+            Plan reminders within my working hours
+          </label>
+          {form.hasHours && (
+            <div className="mt-2 flex gap-4 pl-6">
+              <LabeledInput
+                label="From"
+                type="time"
+                required
+                value={form.workStart}
+                onChange={(e) => setForm({ ...form, workStart: e.target.value })}
+              />
+              <LabeledInput
+                label="Until"
+                type="time"
+                required
+                value={form.workEnd}
+                onChange={(e) => setForm({ ...form, workEnd: e.target.value })}
+              />
+            </div>
+          )}
+        </fieldset>
+
+        <div className="flex items-center gap-3">
+          <button type="submit" disabled={busy} className={primaryButton}>
+            Save profile
+          </button>
+          <StatusLine status={status} />
+        </div>
+      </form>
+    </Panel>
+  );
+}

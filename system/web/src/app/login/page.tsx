@@ -1,8 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthCard, Field, FormError, SubmitButton } from "@/components/auth-card";
+import { ApiError } from "@/lib/api";
+import { takeFlash } from "@/lib/flash";
+import { formatDate } from "@/lib/format";
 import { useAuth } from "@/lib/auth-context";
 
 export default function LoginPage() {
@@ -12,16 +16,30 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [deletionDate, setDeletionDate] = useState<string | null>(null);
 
-  async function onSubmit(event: React.FormEvent) {
-    event.preventDefault();
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      const message = takeFlash();
+      if (message) setNotice(message);
+    }, 0);
+    return () => clearTimeout(handle);
+  }, []);
+
+  async function signIn(restore: boolean) {
     setBusy(true);
     setError(null);
+    setDeletionDate(null);
     try {
-      await login(identifier, password);
+      await login(identifier, password, restore);
+      setPassword("");
+      setNotice(null);
       router.replace("/");
     } catch (err) {
-      setError((err as Error).message);
+      const details = err instanceof ApiError && err.code === "deletion_scheduled" ? err.details : null;
+      if (details) setDeletionDate((details as { deletionScheduledAt: string }).deletionScheduledAt);
+      else setError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -33,7 +51,18 @@ export default function LoginPage() {
       subtitle="Sign in to see what matters today."
       footer={{ text: "New here?", href: "/register", link: "Create an account" }}
     >
-      <form onSubmit={onSubmit} className="space-y-4">
+      {notice && (
+        <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          {notice}
+        </p>
+      )}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void signIn(false);
+        }}
+        className="space-y-4"
+      >
         <Field
           label="Email or username"
           value={identifier}
@@ -50,7 +79,23 @@ export default function LoginPage() {
           required
         />
         <FormError message={error} />
+        {deletionDate && (
+          <div role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <p>This account will be deleted on {formatDate(deletionDate)}.</p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void signIn(true)}
+              className="mt-1 font-semibold underline disabled:opacity-60"
+            >
+              Keep my account and sign in
+            </button>
+          </div>
+        )}
         <SubmitButton busy={busy}>Sign in</SubmitButton>
+        <Link href="/forgot-password" className="block text-center text-sm text-slate-600 hover:text-slate-900">
+          Forgot your password?
+        </Link>
       </form>
     </AuthCard>
   );

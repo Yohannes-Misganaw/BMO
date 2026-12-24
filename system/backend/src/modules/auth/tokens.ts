@@ -24,10 +24,10 @@ export function verifyAccessToken(token: string, secret: string): AccessClaims |
   }
 }
 
-export function generateRefreshToken(): string {
+export function generateToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
-export function hashRefreshToken(token: string): string {
+export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
