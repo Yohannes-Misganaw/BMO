@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Db } from "../../db/pool.js";
+import { createLockPool, type Db, withTransaction } from "../../db/pool.js";
 import { HttpError, unauthorized } from "../../lib/errors.js";
 import { reportError } from "../../lib/report-error.js";
 import type { AiClient } from "../ai/client.js";
@@ -55,6 +55,7 @@ const APPLIED: Outcome = { status: "applied" };
 
 export class SyncService {
   private readonly turns = new Map<string, Promise<unknown>>();
+  private readonly locks: Db;
 
   constructor(
     private readonly db: Db,
@@ -63,11 +64,13 @@ export class SyncService {
     private readonly subtasks: SubtaskService,
     private readonly queue: AiTaskQueue,
     private readonly auth: AuthService,
-  ) {}
+  ) {
+    this.locks = createLockPool(db);
+  }
 
   async sync(userId: string, timezone: string, request: SyncRequest): Promise<SyncResponse> {
     const results = request.changes.length
-      ? await this.inTurn(userId, () => this.applyAll(userId, timezone, request))
+      ? await this.inTurn(userId, () => this.whileLocked(userId, () => this.applyAll(userId, timezone, request)))
       : [];
     if (results.some((r) => r.status === "applied")) await this.score(userId);
 
@@ -110,6 +113,13 @@ export class SyncService {
     } finally {
       if (this.turns.get(userId) === turn) this.turns.delete(userId);
     }
+  }
+
+  private whileLocked<T>(userId: string, work: () => Promise<T>): Promise<T> {
+    return withTransaction(this.locks, async (lock) => {
+      await lock.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`sync:${userId}`]);
+      return work();
+    });
   }
 
   private async latestState(userId: string, { since, page }: Cursor): Promise<LatestState> {

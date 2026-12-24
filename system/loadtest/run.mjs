@@ -9,6 +9,7 @@ const LIMITS = { interactiveMs: 200, searchMs: 1000, syncMs: 10_000 };
 const LARGE_ACCOUNT_TASKS = 10_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const OPEN_CONNECTIONS = 256;
+const WARM_UP_SECONDS = 5;
 const failures = [];
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -131,13 +132,18 @@ async function runAtRate(perSecond, seconds, work) {
 await measureLargeAccount(clients[0]);
 
 console.log(`     opening ${clients.length} clients`);
-await runAtRate(200, clients.length / 200, (i) => sync(clients[i % clients.length]));
+const opened = await runAtRate(200, clients.length / 200, (i) => sync(clients[i % clients.length]));
+report("open a client", opened, LIMITS.syncMs);
 
 const rate = Math.round(clients.length / Number(POLL_SECONDS));
 const times = { poll: [], create: [], today: [] };
+const bySecond = [];
+await runAtRate(rate, WARM_UP_SECONDS, (i) => sync(clients[(i * 7) % clients.length]));
+const measuredFrom = performance.now();
 await runAtRate(rate, Number(SECONDS), async (i) => {
   const client = clients[(i * 7) % clients.length];
   const kind = i % 50 === 0 ? "create" : i % 50 === 1 ? "today" : "poll";
+  const second = Math.floor((performance.now() - measuredFrom) / 1000);
   const done =
     kind === "create"
       ? await call(client, "/api/tasks", { title: "Load task", dueAt: new Date(Date.now() + 86_400_000).toISOString() })
@@ -145,9 +151,11 @@ await runAtRate(rate, Number(SECONDS), async (i) => {
         ? await call(client, "/api/tasks?view=today")
         : await sync(client);
   times[kind].push(done.ms);
+  (bySecond[second] ??= []).push(done.ms);
   return done;
 });
 console.log(`     ${clients.length} open clients, ${rate} requests a second for ${SECONDS} s`);
+console.log(`     p95 by second: ${bySecond.map((values) => quantile(values, 0.95).toFixed(0)).join(" ")}`);
 report("check for changes", times.poll, LIMITS.interactiveMs);
 report("create a task", times.create, LIMITS.interactiveMs);
 report("open Today", times.today, LIMITS.interactiveMs);

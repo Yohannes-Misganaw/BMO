@@ -29,9 +29,7 @@
 	}
 	handle /api/* {
 		import backend {
-			lb_policy header Authorization {
-				fallback client_ip_hash
-			}
+			lb_policy least_conn
 		}
 	}
 	handle {

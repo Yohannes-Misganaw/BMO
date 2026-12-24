@@ -16,6 +16,7 @@ import { rescoreStaleTasks } from "./modules/tasks/rescore.js";
 import { TaskService } from "./modules/tasks/service.js";
 
 const MINUTE_MS = 60_000;
+const PROXY_KEEPS_CONNECTIONS_MS = 2 * MINUTE_MS;
 
 const config = loadConfig();
 const db = createPool(config.DATABASE_URL);
@@ -27,6 +28,8 @@ const ai = new HttpAiClient(config.AI_SERVICE_URL, config.AI_SERVICE_TOKEN, conf
 const server = createApp({ config, db, ai, mailer: createMailer(config) }).listen(config.PORT, () => {
   console.log(`TaPS backend listening on :${config.PORT}`);
 });
+
+server.keepAliveTimeout = PROXY_KEEPS_CONNECTIONS_MS + MINUTE_MS;
 
 function startBackgroundJobs() {
   const quota = createQuota(db, config);

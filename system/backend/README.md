@@ -13,6 +13,8 @@ DATABASE_URL=postgres://taps:taps_dev_password@127.0.0.1:55432/taps \
 JWT_SECRET=dev-jwt-secret-change-me-please-32chars AI_SERVICE_TOKEN=dev-ai-token pnpm dev
 ```
 
+The features that use AI also need [the AI service](../ai-service/README.md#setup) on port 8100.
+
 Migrations in `migrations/` run on start, or with `pnpm migrate`.
 
 ## Environment
