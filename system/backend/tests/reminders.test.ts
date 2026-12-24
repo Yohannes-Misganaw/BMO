@@ -99,6 +99,30 @@ async function aiCalls() {
 }
 
 describe("planning reminders", () => {
+  it("lists every planned reminder for a device, with the channel choice of its category", async () => {
+    const quiet = await createTask({ title: "Quiet", dueAt: inHours(30) });
+    const loud = await createTask({ title: "Loud", dueAt: inHours(40) });
+    const other = (await request(ctx.app).post("/api/categories").set(auth()).send({ name: "Silent" }).expect(201)).body.category;
+    await request(ctx.app).patch(`/api/tasks/${quiet.id}`).set(auth()).send({ categoryId: other.id }).expect(200);
+    await setPreferences({ channels: { inApp: true, push: true, browser: false }, maxDailyReminders: 7 });
+    await request(ctx.app)
+      .put(`/api/preferences/categories/${other.id}`)
+      .set(auth())
+      .send({ windowStart: null, windowEnd: null, maxRemindersPerTask: null, channels: { inApp: true, push: false, browser: false } })
+      .expect(200);
+    await scheduler.planPending();
+    const stranger = await registerUser(ctx.app);
+
+    const { body } = await request(ctx.app).get("/api/reminders").set(auth()).expect(200);
+    expect(body).toMatchObject({ maxDailyReminders: 7, deliveredToday: 0 });
+    expect(new Set(body.reminders.map((r: { taskId: string; push: boolean }) => `${r.taskId} ${r.push}`))).toEqual(
+      new Set([`${quiet.id} false`, `${loud.id} true`]),
+    );
+    expect(body.reminders[0]).toMatchObject({ title: expect.any(String), dueAt: expect.any(String), message: expect.any(String) });
+    const theirs = await request(ctx.app).get("/api/reminders").set(auth(stranger.accessToken)).expect(200);
+    expect(theirs.body).toEqual({ reminders: [], maxDailyReminders: 10, deliveredToday: 0 });
+  });
+
   it("plans reminders for open tasks due within two weeks, once", async () => {
     const soon = await createTask({ title: "Lab report", dueAt: inHours(30) });
     await createTask({ title: "Far away", dueAt: inHours(24 * 30) });

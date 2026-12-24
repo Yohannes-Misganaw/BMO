@@ -1,0 +1,371 @@
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:taps/data/api.dart';
+import 'package:taps/data/models.dart';
+import 'package:taps/data/session.dart';
+import 'package:taps/ui/app.dart';
+import 'package:taps/ui/task_tile.dart';
+import 'package:timezone/data/latest_all.dart' as zones;
+
+import 'fake_server.dart';
+
+void main() {
+  setUpAll(zones.initializeTimeZones);
+
+  late FakeServer server;
+  late Directory directory;
+  late Session session;
+
+  setUp(() {
+    server = FakeServer();
+    directory = Directory.systemTemp.createTempSync('taps-app');
+  });
+  tearDown(() => directory.deleteSync(recursive: true));
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 12; i += 1) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> start(
+    WidgetTester tester, {
+    bool signedIn = true,
+    Size size = const Size(390, 844),
+    double text = 1,
+  }) async {
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = text;
+    session = Session(api: server.api()..tokens = null, vault: FakeVault(), directory: directory.path);
+    await tester.pumpWidget(TapsApp(session: session, notifier: FakeNotifier()));
+    await session.restore();
+    if (signedIn) await session.login('sam', 'secret');
+    await settle(tester);
+    addTearDown(() {
+      tester.view.reset();
+      tester.platformDispatcher.clearAllTestValues();
+    });
+  }
+
+  Future<void> stop(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    session.store?.close();
+    await tester.pump(const Duration(seconds: 5));
+  }
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    bool isBuilt() {
+      try {
+        return finder.evaluate().isNotEmpty;
+      } on StateError {
+        return false;
+      }
+    }
+
+    final scrollables = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down);
+    if (!isBuilt()) await tester.drag(scrollables.first, const Offset(0, 20000), warnIfMissed: false);
+    await tester.pump(const Duration(seconds: 1));
+    for (var i = 0; i < 40 && !isBuilt(); i += 1) {
+      await tester.drag(scrollables.first, const Offset(0, -250), warnIfMissed: false);
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.ensureVisible(finder);
+    await settle(tester);
+    await tester.tapAt(
+      tester.getSize(finder).height > 500 ? tester.getTopLeft(finder) + const Offset(20, 20) : tester.getCenter(finder),
+    );
+    await settle(tester);
+  }
+
+  Finder field(String label) => find.widgetWithText(TextField, label);
+  Finder page(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+
+  testWidgets('signs in, explains a wrong password and offers to restore a deleted account', (tester) async {
+    server.routes['POST /api/auth/login'] = (body) {
+      if (body['password'] == 'wrong') throw const ApiException(401, 'invalid', 'Wrong email or password');
+      if (body['restore'] != true) {
+        throw const ApiException(403, 'deletion_scheduled', 'Scheduled', {
+          'deletionScheduledAt': '2027-01-20T10:00:00.000Z',
+        });
+      }
+      return {'user': user, 'accessToken': 'a', 'refreshToken': 'r'};
+    };
+    await start(tester, signedIn: false);
+    await tap(tester, find.text('Sign in'));
+    expect(find.text('This is needed'), findsNWidgets(2));
+
+    await tester.enterText(field('Email or username'), 'sam');
+    await tester.enterText(field('Password'), 'wrong');
+    await tap(tester, find.text('Sign in'));
+    expect(find.text('Wrong email or password'), findsOneWidget);
+
+    await tester.enterText(field('Password'), 'right');
+    await tap(tester, find.text('Sign in'));
+    expect(find.textContaining('will be deleted on January 20, 2027'), findsOneWidget);
+    await tap(tester, find.text('Keep my account and sign in'));
+    expect(find.text('What needs doing?'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('adds a task offline and sends it once the connection is back', (tester) async {
+    await start(tester);
+    server.failure = Failure.unreachable;
+    await tap(tester, find.text('Or use the form'));
+    await tester.enterText(field('Title'), 'Write the report');
+    await tap(tester, find.text('Save'));
+    await tap(tester, find.widgetWithText(ChoiceChip, 'All open'));
+    expect(find.descendant(of: find.byType(SliverList), matching: find.text('Write the report')), findsOneWidget);
+    expect(find.text('Offline · 2 changes waiting'), findsOneWidget);
+    expect(server.received, isEmpty);
+
+    server.failure = Failure.none;
+    await tap(tester, find.text('Try now'));
+    expect(find.textContaining('Offline'), findsNothing);
+    expect([for (final c in server.received) c['type']], ['task.create', 'task.evaluate']);
+    await stop(tester);
+  });
+
+  testWidgets('offers to save a sentence as written when AI cannot read it', (tester) async {
+    server.routes['POST /api/ai/parse'] = (_) => throw const ApiException(503, 'ai', 'Unavailable');
+    await start(tester);
+    await tester.enterText(field('Describe a task'), 'call mum tomorrow');
+    await tap(tester, find.byTooltip('Add'));
+    await tap(tester, find.text('Save as written'));
+    expect(server.received.single['interpret'], 'call mum tomorrow');
+    await stop(tester);
+  });
+
+  testWidgets('shows what AI understood before saving it', (tester) async {
+    server.routes['POST /api/ai/parse'] = (_) => {
+      'suggestion': {
+        'title': 'Call mum',
+        'description': null,
+        'dueAt': null,
+        'estimatedMinutes': 15,
+        'importance': 4,
+        'tags': ['family'],
+        'categoryId': 'c-personal',
+        'categoryName': 'Personal',
+        'priorityScore': 40,
+        'source': 'openai',
+      },
+    };
+    await start(tester);
+    await tester.enterText(field('Describe a task'), 'call mum');
+    await tap(tester, find.byTooltip('Add'));
+    expect(find.textContaining('Here is what I understood'), findsOneWidget);
+    await tap(tester, find.text('Save'));
+    final fields = server.received.single['fields'] as Json;
+    expect(fields, containsPair('title', 'Call mum'));
+    expect(fields, containsPair('estimatedMinutes', 15));
+    expect(fields, containsPair('tags', ['family']));
+    await stop(tester);
+  });
+
+  testWidgets('an edit sends only what changed, with the version the form was opened on', (tester) async {
+    server.tasks['t'] = taskJson('t', {
+      'title': 'Report',
+      'tags': ['one'],
+      'fieldTimes': {'title': 'v1'},
+    });
+    await start(tester);
+    await tap(tester, find.widgetWithText(ChoiceChip, 'All open'));
+    await tap(tester, find.text('Report').last);
+    await tap(tester, find.text('Edit'));
+    server.tasks['t'] = {
+      ...server.tasks['t']!,
+      'title': 'Changed elsewhere',
+      'fieldTimes': {'title': 'v2'},
+    };
+    await session.store!.sync();
+    await tester.enterText(field('Estimate in minutes (optional)'), '45');
+    await tap(tester, find.text('Save'));
+    expect(server.received.single['fields'], {'estimatedMinutes': 45});
+    expect(server.received.single['seen'], {'title': 'v1'});
+    expect(find.text('Changed elsewhere'), findsWidgets);
+    await stop(tester);
+  });
+
+  testWidgets('a repeating task needs a due date', (tester) async {
+    await start(tester);
+    await tap(tester, find.text('Or use the form'));
+    await tester.enterText(field('Title'), 'Water plants');
+    await tap(tester, find.text('Does not repeat'));
+    await tap(tester, find.text('Weekly').last);
+    await tap(tester, find.text('Save'));
+    expect(find.textContaining('Set a due date so'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('deletes a task only after confirmation', (tester) async {
+    server.tasks['t'] = taskJson('t', {'title': 'Report'});
+    await start(tester);
+    await tap(tester, find.widgetWithText(ChoiceChip, 'All open'));
+    await tap(tester, find.byTooltip('Delete “Report”'));
+    await tap(tester, find.text('Cancel'));
+    expect(server.received, isEmpty);
+    await tap(tester, find.byTooltip('Delete “Report”'));
+    await tap(tester, find.text('Delete'));
+    expect(server.received.single['type'], 'task.delete');
+    expect(find.text('Report'), findsNothing);
+    await stop(tester);
+  });
+
+  testWidgets('keeps the search while visiting another tab', (tester) async {
+    server.tasks['t'] = taskJson('t', {'title': 'Essay'});
+    await start(tester);
+    await tap(tester, field('Search'));
+    await tester.enterText(field('Search'), 'essay');
+    await tap(tester, page('Settings'));
+    expect(field('Search'), findsNothing);
+    await tap(tester, page('Tasks'));
+    expect(tester.widget<TextField>(field('Search')).controller!.text, 'essay');
+    await stop(tester);
+  });
+
+  testWidgets('returns to the sign-in screen when the session is ended elsewhere', (tester) async {
+    await start(tester);
+    await tap(tester, page('Settings'));
+    await tap(tester, find.text('Account'));
+    server.failure = Failure.signedOut;
+    await tester.pump(const Duration(seconds: 9));
+    await settle(tester);
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.textContaining('You were signed out'), findsOneWidget);
+    await stop(tester);
+  });
+
+  void fillWithWorstCase() {
+    final long = 'A very long title about the thesis ' * 5;
+    final soon = isoTime(DateTime.now().add(const Duration(hours: 3)));
+    for (var i = 0; i < 3; i += 1) {
+      server.tasks['t$i'] = taskJson('t$i', {
+        'title': '$i $long',
+        'dueAt': soon,
+        'priorityScore': 90 - 35 * i,
+        'tags': ['Unbreakablelongtagwithoutspacesinitatallreally', 'exam'],
+        'recurrence': {'unit': 'week', 'interval': 12},
+        'estimatedMinutes': 95,
+        'subtasks': [
+          {'id': 's$i', 'title': long, 'isCompleted': false, 'completedAt': null, 'sortOrder': 0},
+          {'id': 'r$i', 'title': 'Short', 'isCompleted': true, 'completedAt': soon, 'sortOrder': 1},
+        ],
+      });
+    }
+    server.routes['GET /api/dashboard'] = (_) => {
+      'recommendation': {
+        'generatedAt': soon,
+        'notice': null,
+        'budgetMinutes': 240,
+        'plannedMinutes': 285,
+        'overBudget': true,
+        'items': [
+          for (final t in server.tasks.values) {'task': t, 'rationale': long},
+        ],
+      },
+      'recommendationDue': false,
+      'weeklyReview': {'readAt': null, 'summary': long, 'notice': null},
+    };
+    server.routes['GET /api/notifications'] = (_) => {
+      'notifications': [
+        {
+          'id': '00000000-0000-4000-8000-000000000000',
+          'task': {'id': 't0', 'title': long, 'dueAt': soon, 'isCompleted': false},
+          'message': long,
+          'deliveredAt': '2026-12-24T08:00:00.000Z',
+          'readAt': null,
+          'channels': {'inApp': true, 'push': true, 'browser': false},
+        },
+      ],
+      'unreadCount': 12,
+      'hasMore': true,
+    };
+  }
+
+  Future<void> visitEverything(WidgetTester tester, Future<void> Function(String screen) check) async {
+    await check('Tasks');
+    await tap(tester, find.widgetWithText(ChoiceChip, 'All open'));
+    await tap(tester, find.descendant(of: find.byType(TaskTile), matching: find.textContaining('0 A very long')).first);
+    await check('Opened task');
+    await tap(tester, find.text('Edit'));
+    await check('Task form');
+    await tap(tester, find.byType(CloseButton));
+    await tap(tester, find.textContaining('Filters'));
+    await check('Filters');
+    await tap(tester, find.text('Apply'));
+    for (final name in ['Insights', 'Reminders', 'Settings']) {
+      final icon = {
+        'Insights': Icons.insights,
+        'Reminders': Icons.notifications_outlined,
+        'Settings': Icons.settings_outlined,
+      }[name]!;
+      await tester.tap(find.byIcon(icon).first);
+      await settle(tester);
+      await check(name);
+    }
+    await tap(tester, find.text('Account'));
+    await check('Account');
+  }
+
+  for (final (name, size, text) in [
+    ('small phone', const Size(320, 640), 1.0),
+    ('phone with text twice as large', const Size(360, 740), 2.0),
+    ('desktop window', const Size(1280, 800), 1.0),
+  ]) {
+    testWidgets('every screen fits a $name', (tester) async {
+      fillWithWorstCase();
+      await start(tester, size: size, text: text);
+      await visitEverything(tester, (screen) async => expect(tester.takeException(), isNull, reason: screen));
+      await stop(tester);
+    });
+  }
+
+  bool isReadableText(Element element) =>
+      element.widget is Text && !_isHidden(element) && !_belongsToDisabledControl(element);
+
+  for (final brightness in Brightness.values) {
+    testWidgets('every screen is accessible in ${brightness.name} mode', (tester) async {
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      final semantics = tester.ensureSemantics();
+      fillWithWorstCase();
+      await start(tester, size: const Size(390, 3600));
+      await visitEverything(tester, (screen) async {
+        await expectLater(tester, meetsGuideline(textContrastGuideline), reason: screen);
+        await expectLater(
+          tester,
+          meetsGuideline(CustomMinimumContrastGuideline(finder: find.byElementPredicate(isReadableText))),
+          reason: screen,
+        );
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline), reason: screen);
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: screen);
+      });
+      semantics.dispose();
+      await stop(tester);
+    });
+  }
+}
+
+bool _isHidden(Element element) {
+  final box = element.renderObject! as RenderBox;
+  if (!box.hasSize || box.size.isEmpty) return true;
+  final center = box.localToGlobal(box.size.center(Offset.zero));
+  final view = View.of(element);
+  final hits = HitTestResult();
+  WidgetsBinding.instance.hitTestInView(hits, center, view.viewId);
+  return !hits.path.any((entry) => entry.target == element.renderObject);
+}
+
+bool _belongsToDisabledControl(Element element) {
+  var disabled = false;
+  element.visitAncestorElements((ancestor) {
+    final widget = ancestor.widget;
+    disabled = widget is ButtonStyleButton && !widget.enabled;
+    return !disabled;
+  });
+  return disabled;
+}

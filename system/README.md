@@ -7,7 +7,7 @@ Implementation of the system specified in `docs/05_1_…Personal Productivity.do
 | Backend API | Node.js 22, Express 5, TypeScript, PostgreSQL | `backend/` | 4000 |
 | AI service | Python 3.12+, FastAPI, OpenAI API (rule-based fallback) | `ai-service/` | 8100 |
 | Web client | Next.js 16, TypeScript, Tailwind CSS | `web/` | 3000 |
-| Mobile/desktop | Flutter | `mobile/` (not started) | — |
+| Mobile/desktop | Flutter 3.47 (Android, iOS, Windows, macOS, Linux) | `mobile/` | — |
 | Database | PostgreSQL 16 (Docker) | `db/` | 55432 on host |
 
 ## Local development
@@ -31,6 +31,9 @@ AI_SERVICE_TOKEN=dev-ai-token pnpm dev
 
 # Web (new terminal)
 cd web && pnpm install && pnpm dev   # http://localhost:3000
+
+# Phone and desktop app (new terminal)
+cd mobile && flutter pub get && flutter run -d linux   # or windows, macos, or a phone
 ```
 
 Set `OPENAI_API_KEY` for the AI service to use the LLM parser. Without it, or when the OpenAI call
@@ -45,6 +48,7 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 | Backend | `pnpm typecheck && pnpm lint && pnpm test` (needs the db container; test files run in parallel, each worker in its own `taps_test_w<n>` database) |
 | AI service | `uv run flake8 && uv run pytest` |
 | Web | `pnpm typecheck && pnpm lint && pnpm test && pnpm build` |
+| Mobile/desktop | `dart format --set-exit-if-changed lib test integration_test && flutter analyze && flutter test` |
 
 ## API overview (`/api`, bearer JWT unless noted)
 
@@ -77,7 +81,7 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 | `GET /notifications`, `POST /notifications/read` | Delivered reminders with unread count; mark read | FR-129 |
 | `POST /notifications/:id/snooze`, `POST /notifications/:id/dismiss` | Snooze (`15m`, `1h`, `morning` or `until`) or dismiss | FR-131 |
 | `POST /sync` | Send changes made on a device and receive everything that changed since the last call | FR-138, FR-139, FR-140 |
-| `GET /reminders?taskId=` | A task's upcoming reminders | FR-119 |
+| `GET /reminders[?taskId=]` | Upcoming reminders of one task, or of every task (up to 200) | FR-119 |
 | `POST /devices`, `DELETE /devices/:token` | Register or remove a push token for the mobile/desktop app | FR-129 |
 
 Administration (`/api/admin`, needs a token from `POST /auth/admin/login`):
@@ -216,8 +220,9 @@ A scheduler in the backend runs every `REMINDER_TICK_MS` (30 s by default) and d
 - Channels: **in-app** is the bell and its unread badge; **browser** shows a system notification while TaPS is
   open in a tab; **push** goes to devices registered through `/devices`. A device token belongs to one account;
   registering it from another returns 409, so the app must remove it on sign-out. The backend has no push
-  provider configured yet (`UnconfiguredPushSender`), so push reminders are not queued until one is added with
-  the Flutter app.
+  provider configured (`UnconfiguredPushSender`), because Firebase and Apple push need accounts of their own.
+  Until one is added, the phone and desktop apps schedule the reminders themselves; see
+  [Phone and desktop app](#phone-and-desktop-app-fr-137).
 - `GET /notifications` returns 50 at a time with `hasMore`; pass `before=<deliveredAt>` for older ones.
 
 ### Synchronization and offline use (FR-138–FR-140)
@@ -255,6 +260,33 @@ Every change has `id` (a new UUID, kept when resending), `at` (when the user mad
   `gone`, the task or step was deleted elsewhere; `rejected`, invalid, with a `message`.
 - AI work requested offline is queued on the server (`aiPending` on the task), counts toward the user's daily
   limits and never replaces a field the user has edited since.
+
+### Phone and desktop app (FR-137)
+
+One Flutter code base in `mobile/` with the same features as the web client except administration, which stays
+on the web. It follows the synchronization protocol described above, with a SQLite file per account as its local copy.
+
+- **Server address:** `--dart-define=API_URL=https://…` when running or building. The default is
+  `http://localhost:4000`, or `http://10.0.2.2:4000` on Android, which is the emulator's name for your computer.
+  On a real phone, pass your computer's network address or run `adb reverse tcp:4000 tcp:4000` and pass
+  `http://localhost:4000`.
+  Use an `https://` address for anything but local development.
+- **Session:** tokens are kept in the system's secure storage: Keystore on Android, Keychain on
+  iOS and macOS, libsecret on Linux and Credential Manager (which holds the encryption key) on
+  Windows. Where that is unavailable the app works, but asks you to sign in again after a restart.
+- **Reminders:** the app reads the plan from `GET /reminders` and schedules up to 60 local notifications, so they
+  arrive when the app is closed. Changes made on another device are picked up the next time the app is open.
+  Linux cannot schedule notifications, so there the app has to be running.
+- **Systems:** Android 8, iOS 15, macOS 12, Windows 10 and Ubuntu 22.04, or later. The report asks for iOS 14, which
+  this Flutter version no longer supports.
+- **Building on Linux** needs `clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev`.
+- **Publishing** needs your own signing: an Android upload key (release builds use the debug key until then) and
+  an Apple developer team. An unsigned macOS build cannot use the Keychain.
+
+`flutter test integration_test/live_test.dart -d linux` runs the app against a running backend and AI service. It
+registers an account, adds a task, edits it offline while another device changes it, restarts, sends the edit and
+schedules the account for deletion. It uses the app's own entry in the system keyring, so sign out of TaPS on this
+computer first.
 
 ### Recurring tasks (FR-114)
 
