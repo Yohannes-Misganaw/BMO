@@ -59,11 +59,11 @@ export function createAuthMiddleware(db: Db, jwtSecret: string): RequestHandler 
 }
 
 async function touch(db: Db, userId: string, sessionId: string): Promise<void> {
-  await db.query("UPDATE sessions SET last_active_at = now() WHERE session_id = $1", [sessionId]);
   await db.query(
-    `UPDATE users SET last_active_at = now()
+    `WITH session AS (UPDATE sessions SET last_active_at = now() WHERE session_id = $2)
+     UPDATE users SET last_active_at = now()
      WHERE user_id = (SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE SKIP LOCKED)`,
-    [userId],
+    [userId, sessionId],
   );
 }
 

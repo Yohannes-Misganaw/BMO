@@ -1,0 +1,29 @@
+name: Load test
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - system/loadtest/**
+      - system/deploy/**
+      - system/docker-compose.prod.yml
+      - system/backend/migrations/**
+      - .github/workflows/load.yml
+
+concurrency:
+  group: load-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: system/loadtest/run.sh
