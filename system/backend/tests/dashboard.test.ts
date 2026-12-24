@@ -168,6 +168,20 @@ describe("daily recommendation", () => {
     expect(ctx.ai.recommendCalls).toBe(0);
   });
 
+  it("is due again when an empty plan is overtaken by a task due this week", async () => {
+    const due = async () => (await request(ctx.app).get("/api/recommendations/daily").set(auth()).expect(200)).body.due;
+    await request(ctx.app).patch("/api/preferences").set(auth()).send({ dailyRecommendationTime: "00:00" }).expect(200);
+    await generate();
+    await createTask({ title: "Someday" });
+    await createTask({ title: "Next month", dueAt: inHours(30 * 24) });
+    expect(await due()).toBe(false);
+    await createTask({ title: "Lab", dueAt: inHours(24) });
+    expect(await due()).toBe(true);
+    await generate();
+    await createTask({ title: "Essay", dueAt: inHours(24) });
+    expect(await due()).toBe(false);
+  });
+
   it("shows current task state and drops deleted tasks", async () => {
     const keep = await createTask({ title: "Keep", dueAt: inHours(24) });
     const gone = await createTask({ title: "Gone", dueAt: inHours(24) });

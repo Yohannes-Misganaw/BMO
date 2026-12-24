@@ -44,7 +44,7 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 | --- | --- |
 | Backend | `pnpm typecheck && pnpm lint && pnpm test` (needs the db container; test files run in parallel, each worker in its own `taps_test_w<n>` database) |
 | AI service | `uv run flake8 && uv run pytest` |
-| Web | `pnpm lint && pnpm build` |
+| Web | `pnpm typecheck && pnpm lint && pnpm test && pnpm build` |
 
 ## API overview (`/api`, bearer JWT unless noted)
 
@@ -76,6 +76,7 @@ Full containerized stack (backend + AI service + db): `docker compose --profile 
 | `PUT/DELETE /preferences/categories/:categoryId` | Per-category window, reminders per task and channels | FR-130 |
 | `GET /notifications`, `POST /notifications/read` | Delivered reminders with unread count; mark read | FR-129 |
 | `POST /notifications/:id/snooze`, `POST /notifications/:id/dismiss` | Snooze (`15m`, `1h`, `morning` or `until`) or dismiss | FR-131 |
+| `POST /sync` | Send changes made on a device and receive everything that changed since the last call | FR-138, FR-139, FR-140 |
 | `GET /reminders?taskId=` | A task's upcoming reminders | FR-119 |
 | `POST /devices`, `DELETE /devices/:token` | Register or remove a push token for the mobile/desktop app | FR-129 |
 
@@ -218,6 +219,42 @@ A scheduler in the backend runs every `REMINDER_TICK_MS` (30 s by default) and d
   provider configured yet (`UnconfiguredPushSender`), so push reminders are not queued until one is added with
   the Flutter app.
 - `GET /notifications` returns 50 at a time with `hasMore`; pass `before=<deliveredAt>` for older ones.
+
+### Synchronization and offline use (FR-138–FR-140)
+
+Clients keep their own copy of the account's tasks, apply edits to it immediately and exchange changes through
+`POST /api/sync`. The web app stores the copy in IndexedDB, synchronizes every eight seconds while visible, and
+in a production build also opens without a connection, after one visit online, through a service worker
+(`web/public/sw.js`). The daily plan and Insights show the last loaded version offline.
+
+```json
+{ "clientId": "<uuid kept by the device>", "sentAt": "<device clock>", "cursor": null, "changes": [] }
+```
+
+The answer is `{ results, tasks, deleted, categories, user, reset, cursor, hasMore }`. Store `cursor` once
+`hasMore` is false and send it next time; `null` returns everything. `reset: true` means the pages up to and
+including the one with `hasMore: false` hold the full set, so drop any other task once that last page arrived. A
+task may be sent more than once. A request holds at most 100 changes and 1 MB.
+
+Every change has `id` (a new UUID, kept when resending), `at` (when the user made it), `taskId` and `type`:
+
+| `type` | Other fields |
+| --- | --- |
+| `task.create` | `fields`, `steps: [{ id, title }]`, `interpret` (a sentence to fill in with AI later) |
+| `task.update` | `fields`, `seen` (the task's `fieldTimes` when it was edited), `fromEvaluation` |
+| `task.evaluate` | `scope`: `all` or `category` |
+| `task.delete` | `seen` |
+| `step.add`, `step.update`, `step.delete` | `stepId`, with `title` or `fields: { title, isCompleted }` |
+| `steps.order` | `ids` |
+
+- Changes are applied in order, and a change that is resent is applied only once (remembered for 60 days).
+- Each field is merged separately, so two devices can edit different fields of one task. When both edited the
+  same field without seeing the other's value, the later edit wins, using the device clock corrected by `sentAt`.
+- `results[].overwritten` lists each replaced value (`kept`, `lost`, `winner`) so the client can tell the user.
+- `results[].status`: `applied`; `kept`, a deletion was ignored because the task or step was edited later elsewhere;
+  `gone`, the task or step was deleted elsewhere; `rejected`, invalid, with a `message`.
+- AI work requested offline is queued on the server (`aiPending` on the task), counts toward the user's daily
+  limits and never replaces a field the user has edited since.
 
 ### Recurring tasks (FR-114)
 

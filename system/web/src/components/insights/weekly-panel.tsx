@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { failure, inputClass, LabeledInput, Panel, primaryButton, type Status, StatusLine, success } from "@/components/ui";
 import { api } from "@/lib/api";
+import { cachedApi } from "@/lib/cached";
 import { formatDate } from "@/lib/format";
+import { useLocalData } from "@/lib/local/context";
 import type { Preferences, ReviewedTask, WeeklyReview } from "@/lib/types";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -27,6 +29,7 @@ function TaskList({ title, total, tasks }: { title: string; total: number; tasks
 }
 
 function Schedule({ prefs, onSaved }: { prefs: Preferences; onSaved: (prefs: Preferences) => void }) {
+  const { online } = useLocalData();
   const [day, setDay] = useState(prefs.weeklyReviewDay);
   const [time, setTime] = useState(prefs.weeklyReviewTime);
   const [status, setStatus] = useState<Status>(null);
@@ -40,6 +43,7 @@ function Schedule({ prefs, onSaved }: { prefs: Preferences; onSaved: (prefs: Pre
         body: JSON.stringify({ weeklyReviewDay: day, weeklyReviewTime: time }),
       });
       onSaved(res.preferences);
+      void cachedApi("/api/preferences").catch(() => undefined);
       setStatus(success("Saved."));
     } catch (error) {
       setStatus(failure(error));
@@ -63,7 +67,7 @@ function Schedule({ prefs, onSaved }: { prefs: Preferences; onSaved: (prefs: Pre
           </select>
         </label>
         <LabeledInput label="Time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
-        <button type="submit" className={primaryButton}>
+        <button type="submit" disabled={!online} className={primaryButton}>
           Save
         </button>
         <StatusLine status={status} />
@@ -79,14 +83,16 @@ export function WeeklyPanel() {
 
   useEffect(() => {
     Promise.all([
-      api<{ review: WeeklyReview | null }>("/api/insights/weekly-review"),
-      api<{ preferences: Preferences }>("/api/preferences"),
+      cachedApi<{ review: WeeklyReview | null }>("/api/insights/weekly-review"),
+      cachedApi<{ preferences: Preferences }>("/api/preferences"),
     ])
-      .then(([r, p]) => {
+      .then(([{ data: r, savedAt }, { data: p }]) => {
         setReview(r.review);
         setPrefs(p.preferences);
-        if (r.review && !r.review.readAt) {
-          void api(`/api/insights/weekly-review/${r.review.id}/read`, { method: "POST" }).catch(() => undefined);
+        if (r.review && !r.review.readAt && !savedAt) {
+          void api(`/api/insights/weekly-review/${r.review.id}/read`, { method: "POST" })
+            .then(() => Promise.all([cachedApi("/api/insights/weekly-review"), cachedApi("/api/dashboard")]))
+            .catch(() => undefined);
         }
       })
       .catch((err: Error) => setError(err.message));

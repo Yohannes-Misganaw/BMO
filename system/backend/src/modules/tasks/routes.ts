@@ -2,48 +2,9 @@ import { Router } from "express";
 import { z } from "zod";
 import { getAuth } from "../../middleware/auth.js";
 import { parseWith } from "../../lib/validate.js";
-import { RECURRENCE_UNITS } from "./recurrence.js";
+import { createSchema, isoDate, subtaskTitle, updateSchema } from "./schemas.js";
 import type { TaskService } from "./service.js";
 import { MAX_SUBTASKS, type SubtaskService } from "./subtasks.js";
-
-const isoDate = z.coerce.date();
-const tagsSchema = z.array(z.string().trim().min(1).max(50)).max(20);
-const score = z.number().min(0).max(100);
-const subtaskTitle = z.string().trim().min(1).max(200);
-const recurrenceSchema = z
-  .object({ unit: z.enum(RECURRENCE_UNITS), interval: z.number().int().min(1).max(365) })
-  .nullable();
-
-const createSchema = z.object({
-  title: z.string().trim().min(1).max(200),
-  description: z.string().max(5000).nullish(),
-  dueAt: isoDate.nullish(),
-  estimatedMinutes: z.number().int().positive().max(100_000).nullish(),
-  importance: z.number().int().min(1).max(5).optional(),
-  categoryId: z.string().uuid().optional(),
-  priorityScore: score.optional(),
-  tags: tagsSchema.optional(),
-  recurrence: recurrenceSchema.optional(),
-  subtasks: z.array(subtaskTitle).max(MAX_SUBTASKS).optional(),
-});
-
-const updateSchema = createSchema
-  .omit({ subtasks: true })
-  .partial()
-  .extend({
-    priorityScore: score.nullable().optional(),
-    isCompleted: z.boolean().optional(),
-    fromEvaluation: z.boolean().optional(),
-  })
-  .refine((v) => Object.keys(v).some((key) => key !== "fromEvaluation"), "At least one field is required")
-  .refine((v) => !v.fromEvaluation || (v.categoryId !== undefined && v.importance !== undefined), {
-    path: ["fromEvaluation"],
-    message: "Accepting an evaluation needs its category and importance",
-  })
-  .refine((v) => !v.fromEvaluation || v.priorityScore === undefined, {
-    path: ["priorityScore"],
-    message: "The score of an accepted evaluation is recalculated, so leave it out",
-  });
 
 const booleanString = z.enum(["true", "false"]).transform((v) => v === "true");
 

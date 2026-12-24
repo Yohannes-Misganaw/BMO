@@ -37,7 +37,7 @@ export default function ResetPasswordPage() {
       setRepeat("");
       setBusy(false);
       setFlash("Password changed. Sign in with the new one.");
-      forget();
+      await forget();
       router.replace("/login");
     } catch (err) {
       setError((err as Error).message);

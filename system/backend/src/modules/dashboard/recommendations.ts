@@ -114,9 +114,11 @@ export class RecommendationService {
       `WITH local AS (SELECT now() AT TIME ZONE $1 AS now_local)
        SELECT $3::timestamptz < (CASE WHEN now_local::time >= $2::time
                                       THEN now_local::date + $2::time
-                                      ELSE now_local::date - 1 + $2::time END) AT TIME ZONE $1 AS due
+                                      ELSE now_local::date - 1 + $2::time END) AT TIME ZONE $1
+              OR ($4 AND EXISTS (SELECT 1 FROM tasks
+                                 WHERE user_id = $5 AND NOT is_completed AND due_at < now() + interval '7 days')) AS due
        FROM local`,
-      [timezone, prefs.dailyRecommendationTime, latest.generatedAt],
+      [timezone, prefs.dailyRecommendationTime, latest.generatedAt, latest.notice === NOTICES.empty, userId],
     );
     return result.rows[0]!.due;
   }

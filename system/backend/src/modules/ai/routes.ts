@@ -1,11 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
-import type { Db } from "../../db/pool.js";
 import { HttpError, tooManyRequests } from "../../lib/errors.js";
 import { parseWith } from "../../lib/validate.js";
 import { getAuth } from "../../middleware/auth.js";
 import type { TaskService } from "../tasks/service.js";
-import { type AiClient, AiUnavailableError } from "./client.js";
+import { AiUnavailableError } from "./client.js";
 import type { AiQuota } from "./quota.js";
 
 const evaluateSchema = z.object({
@@ -17,7 +16,7 @@ const evaluateSchema = z.object({
 
 const parseSchema = z.object({ text: z.string().trim().min(1).max(500) });
 
-export function aiRoutes(db: Db, ai: AiClient, tasks: TaskService, quota: AiQuota): Router {
+export function aiRoutes(tasks: TaskService, quota: AiQuota): Router {
   const router = Router();
 
   router.post("/parse", async (req, res) => {
@@ -26,42 +25,8 @@ export function aiRoutes(db: Db, ai: AiClient, tasks: TaskService, quota: AiQuot
     const logId = await quota.consume(auth.userId, auth.timezone, "parse");
     if (!logId) throw tooManyRequests("Daily AI quota reached. Try again tomorrow or use the form.");
 
-    const categories = await db.query<{ category_id: string; name: string }>(
-      "SELECT category_id, name FROM categories WHERE user_id = $1 ORDER BY is_default DESC, created_at",
-      [auth.userId],
-    );
-
     try {
-      const parsed = await ai.parse({
-        text,
-        now: new Date().toISOString(),
-        timezone: auth.timezone,
-        categories: categories.rows.map((c) => c.name),
-      });
-      const category =
-        categories.rows.find((c) => c.name.toLowerCase() === parsed.category.toLowerCase()) ??
-        categories.rows.find((c) => c.name === "Personal") ??
-        categories.rows[0]!;
-      const priorityScore = await tasks.computePriority(auth.userId, {
-        importance: parsed.importance,
-        dueAt: parsed.dueAt ? new Date(parsed.dueAt) : null,
-        estimatedMinutes: parsed.estimatedMinutes,
-        category: { id: category.category_id, name: category.name },
-      });
-      res.json({
-        suggestion: {
-          title: parsed.title,
-          description: parsed.description,
-          dueAt: parsed.dueAt,
-          estimatedMinutes: parsed.estimatedMinutes,
-          importance: parsed.importance,
-          tags: parsed.tags,
-          categoryId: category.category_id,
-          categoryName: category.name,
-          priorityScore,
-          source: parsed.source,
-        },
-      });
+      res.json({ suggestion: await tasks.interpret(auth.userId, auth.timezone, text, new Date()) });
     } catch (error) {
       if (error instanceof AiUnavailableError) {
         await quota.refund(logId);

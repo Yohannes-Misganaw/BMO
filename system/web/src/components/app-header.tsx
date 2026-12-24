@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { NotificationBell } from "@/components/notification-bell";
+import { SyncStatus } from "@/components/sync-status";
 import { useAuth } from "@/lib/auth-context";
 
 export function AppHeader() {
@@ -17,6 +18,7 @@ export function AppHeader() {
           TaPS
         </Link>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <SyncStatus />
           <NotificationBell />
           <Link href="/insights" className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
             Insights
@@ -35,7 +37,7 @@ export function AppHeader() {
           )}
           <button
             type="button"
-            onClick={() => void logout().then(() => router.replace("/login"))}
+            onClick={() => void logout().then((done) => done && router.replace("/login"))}
             className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
           >
             Sign out

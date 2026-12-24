@@ -6,6 +6,9 @@ import type { Db } from "./db/pool.js";
 import { createAuthMiddleware, requireAdmin } from "./middleware/auth.js";
 import { errorHandler, notFoundHandler } from "./middleware/errors.js";
 import { storeErrorsIn } from "./lib/report-error.js";
+import { AiTaskQueue } from "./modules/ai/task-queue.js";
+import { syncRoutes } from "./modules/sync/routes.js";
+import { SyncService } from "./modules/sync/service.js";
 import { adminRoutes } from "./modules/admin/routes.js";
 import type { AiClient } from "./modules/ai/client.js";
 import { AiQuota } from "./modules/ai/quota.js";
@@ -50,6 +53,8 @@ export function createApp({ config, db, ai, mailer }: AppDeps): Express {
   const taskService = new TaskService(db, ai);
   const quota = createQuota(db, config);
   const recommendations = new RecommendationService(db, ai, quota, taskService);
+  const subtaskService = new SubtaskService(db);
+  const sync = new SyncService(db, ai, taskService, subtaskService, new AiTaskQueue(db, taskService, quota), authService);
   const weekly = new WeeklyReviewService(db, ai, quota);
 
   app.get("/health", async (_req, res) => {
@@ -69,10 +74,11 @@ export function createApp({ config, db, ai, mailer }: AppDeps): Express {
       outputPerMillion: config.OPENAI_OUTPUT_PRICE_PER_MILLION,
     }),
   );
-  app.use("/api/tasks", requireAuth, taskRoutes(taskService, new SubtaskService(db)));
+  app.use("/api/tasks", requireAuth, taskRoutes(taskService, subtaskService));
+  app.use("/api/sync", requireAuth, syncRoutes(sync));
   app.use("/api/tags", requireAuth, tagRoutes(taskService));
   app.use("/api/categories", requireAuth, categoryRoutes(db));
-  app.use("/api/ai", requireAuth, aiRoutes(db, ai, taskService, quota));
+  app.use("/api/ai", requireAuth, aiRoutes(taskService, quota));
   app.use("/api/dashboard", requireAuth, dashboardRoutes(db, taskService, recommendations, weekly));
   app.use("/api/recommendations", requireAuth, recommendationRoutes(recommendations));
   app.use("/api/insights", requireAuth, insightRoutes(db, weekly));

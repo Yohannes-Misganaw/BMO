@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { type Db, type Queryable, withTransaction } from "../../db/pool.js";
 import { badRequest, notFound } from "../../lib/errors.js";
-import { type AiClient, AiUnavailableError } from "../ai/client.js";
+import { type AiClient, AiUnavailableError, type ParsedTask } from "../ai/client.js";
+import { AI_WRITER } from "../sync/fields.js";
 import { deadlineOnlyPriority } from "./priority.js";
 import {
   anchoredRule,
@@ -39,9 +40,19 @@ export type TaskDto = {
   seriesId: string | null;
   occurrenceIndex: number;
   subtasks: SubtaskDto[];
+  aiPending: boolean;
+  fieldTimes: Record<string, string>;
   createdAt: string;
   updatedAt: string;
 };
+
+export type FieldTimes = Record<string, { at: string; by: string | null }>;
+
+export type OfflineEdit = { at: Date; times: FieldTimes; expected: FieldTimes };
+
+export type OfflineCreate = { taskId: string; at: Date; subtaskIds: string[] };
+
+export class ChangedMeanwhileError extends Error {}
 
 type SubtaskJson = {
   subtask_id: string;
@@ -70,6 +81,8 @@ type TaskRow = {
   series_id: string | null;
   occurrence_index: number;
   subtasks: SubtaskJson[];
+  ai_pending: boolean;
+  field_times: FieldTimes;
   created_at: Date;
   updated_at: Date;
 };
@@ -105,6 +118,12 @@ export type CreateTaskInput = {
   subtasks?: string[];
 };
 
+export type Suggestion = Omit<ParsedTask, "category"> & {
+  categoryId: string;
+  categoryName: string;
+  priorityScore: number;
+};
+
 export type Proposal = {
   categoryId: string;
   categoryName: string;
@@ -119,10 +138,20 @@ export type UpdateTaskInput = Partial<Omit<CreateTaskInput, "priorityScore" | "s
   fromEvaluation?: boolean;
 };
 
+type PlannedOccurrence = {
+  seriesId: string;
+  index: number;
+  dueAt: Date;
+  priorityScore: number;
+  scoreLater: boolean;
+};
+
 const TASK_SELECT = `
   SELECT t.task_id, t.title, t.description, t.due_at, t.estimated_minutes, t.importance, t.priority_score,
          t.priority_overridden, t.category_id, c.name AS category_name, t.category_overridden, t.is_completed,
          t.completed_at, t.created_at, t.updated_at, t.recurrence_rule, t.series_id, t.occurrence_index,
+         t.field_times,
+         EXISTS (SELECT 1 FROM ai_task_queue q WHERE q.task_id = t.task_id) AS ai_pending,
          (SELECT COALESCE(json_agg(json_build_object(
                     'subtask_id', s.subtask_id, 'title', s.title, 'is_completed', s.is_completed,
                     'completed_at', s.completed_at, 'sort_order', s.sort_order)
@@ -169,6 +198,8 @@ function toDto(row: TaskRow): TaskDto {
       completedAt: s.completed_at ? new Date(s.completed_at).toISOString() : null,
       sortOrder: s.sort_order,
     })),
+    aiPending: row.ai_pending,
+    fieldTimes: Object.fromEntries(Object.entries(row.field_times).map(([field, time]) => [field, time.at])),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
@@ -276,7 +307,7 @@ export class TaskService {
     return toDto(await this.fetchRow(this.db, userId, taskId));
   }
 
-  async create(userId: string, input: CreateTaskInput): Promise<TaskDto> {
+  async create(userId: string, input: CreateTaskInput, offline?: OfflineCreate): Promise<TaskDto> {
     const category = input.categoryId
       ? await this.requireCategory(userId, input.categoryId)
       : await this.defaultCategory(userId);
@@ -287,16 +318,19 @@ export class TaskService {
     const overridden = input.priorityScore !== undefined;
     const score = overridden
       ? input.priorityScore!
-      : await this.computePriority(userId, { importance, dueAt, estimatedMinutes, category });
+      : offline
+        ? deadlineOnlyPriority(dueAt, new Date())
+        : await this.computePriority(userId, { importance, dueAt, estimatedMinutes, category });
 
-    const taskId = randomUUID();
+    const taskId = offline?.taskId ?? randomUUID();
     const rule = input.recurrence && dueAt ? anchoredRule(input.recurrence, dueAt, 0) : null;
 
     return withTransaction(this.db, async (tx) => {
       await tx.query(
         `INSERT INTO tasks (task_id, user_id, category_id, title, description, due_at, estimated_minutes, importance,
-                            priority_score, priority_overridden, recurrence_rule, series_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+                            priority_score, priority_overridden, recurrence_rule, series_id, created_at, scored_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, COALESCE($13, now()),
+                 CASE WHEN $13::timestamptz IS NULL THEN now() ELSE '-infinity' END)`,
         [
           taskId,
           userId,
@@ -310,14 +344,16 @@ export class TaskService {
           overridden,
           rule ? JSON.stringify(rule) : null,
           rule ? taskId : null,
+          offline?.at ?? null,
         ],
       );
       if (input.tags?.length) await this.replaceTags(tx, userId, taskId, input.tags);
       if (input.subtasks?.length) {
         await tx.query(
-          `INSERT INTO subtasks (task_id, title, sort_order)
-           SELECT $1, title, ord - 1 FROM unnest($2::text[]) WITH ORDINALITY AS u(title, ord)`,
-          [taskId, input.subtasks],
+          `INSERT INTO subtasks (task_id, title, sort_order, subtask_id)
+           SELECT $1, title, ord - 1, COALESCE(id, gen_random_uuid())
+           FROM unnest($2::text[], $3::uuid[]) WITH ORDINALITY AS u(title, id, ord)`,
+          [taskId, input.subtasks, offline?.subtaskIds ?? []],
         );
       }
       return toDto(await this.fetchRow(tx, userId, taskId));
@@ -329,6 +365,7 @@ export class TaskService {
     taskId: string,
     timezone: string,
     input: UpdateTaskInput,
+    offline?: OfflineEdit,
   ): Promise<{ task: TaskDto; nextOccurrence: TaskDto | null }> {
     const current = await this.fetchRow(this.db, userId, taskId);
     const category =
@@ -350,13 +387,13 @@ export class TaskService {
     if (input.importance !== undefined) set("importance", input.importance);
     if (category.id !== current.category_id) {
       set("category_id", category.id);
-      if (!input.fromEvaluation) set("category_overridden", true);
+      if (!input.fromEvaluation) set("category_overridden", offline?.times.categoryId?.by !== AI_WRITER);
     }
     if (input.fromEvaluation) set("category_overridden", false);
     const completing = input.isCompleted === true && !current.is_completed;
     if (input.isCompleted !== undefined && input.isCompleted !== current.is_completed) {
       set("is_completed", input.isCompleted);
-      sets.push(input.isCompleted ? "completed_at = now()" : "completed_at = NULL");
+      set("completed_at", input.isCompleted ? (offline?.at ?? new Date()) : null);
     }
 
     const finalDue = input.dueAt !== undefined ? input.dueAt : current.due_at;
@@ -386,13 +423,17 @@ export class TaskService {
         input.estimatedMinutes !== undefined ||
         category.id !== current.category_id;
       if (resetOverride || (!current.priority_overridden && inputsChanged)) {
-        const score = await this.computePriority(userId, {
-          importance: input.importance ?? current.importance,
-          dueAt: finalDue,
-          estimatedMinutes: input.estimatedMinutes !== undefined ? input.estimatedMinutes : current.estimated_minutes,
-          category,
-        });
+        const score = offline
+          ? deadlineOnlyPriority(finalDue, new Date())
+          : await this.computePriority(userId, {
+              importance: input.importance ?? current.importance,
+              dueAt: finalDue,
+              estimatedMinutes:
+                input.estimatedMinutes !== undefined ? input.estimatedMinutes : current.estimated_minutes,
+              category,
+            });
         set("priority_score", score);
+        if (offline) sets.push("scored_at = '-infinity'");
         if (resetOverride) set("priority_overridden", false);
       }
     }
@@ -409,18 +450,32 @@ export class TaskService {
             estimatedMinutes: input.estimatedMinutes !== undefined ? input.estimatedMinutes : current.estimated_minutes,
             category,
             pinnedScore: keepsPinnedPriority ? (input.priorityScore ?? Number(current.priority_score)) : null,
+            scoreLater: offline !== undefined,
           })
         : null;
+
+    const tagTime: FieldTimes = input.tags !== undefined ? { tags: { at: new Date().toISOString(), by: null } } : {};
+    const newTimes = { ...tagTime, ...offline?.times };
+    if (Object.keys(newTimes).length) {
+      params.push(JSON.stringify(newTimes));
+      sets.push(`field_times = field_times || $${params.length}::jsonb`);
+    }
 
     return withTransaction(this.db, async (tx) => {
       if (sets.length) {
         sets.push("updated_at = now()");
-        await tx.query(`UPDATE tasks SET ${sets.join(", ")} WHERE user_id = $1 AND task_id = $2`, params);
+        let unchanged = "";
+        if (offline) {
+          params.push(JSON.stringify(offline.expected));
+          unchanged = `AND field_times = $${params.length}::jsonb`;
+        }
+        const updated = await tx.query(
+          `UPDATE tasks SET ${sets.join(", ")} WHERE user_id = $1 AND task_id = $2 ${unchanged}`,
+          params,
+        );
+        if (offline && !updated.rowCount) throw new ChangedMeanwhileError();
       }
-      if (input.tags !== undefined) {
-        await this.replaceTags(tx, userId, taskId, input.tags);
-        if (!sets.length) await tx.query("UPDATE tasks SET updated_at = now() WHERE task_id = $1", [taskId]);
-      }
+      if (input.tags !== undefined) await this.replaceTags(tx, userId, taskId, input.tags);
       if (current.series_id && ruleChanged) {
         await this.applyRuleToLaterOccurrences(tx, current, requestedRule);
       }
@@ -443,6 +498,44 @@ export class TaskService {
   async remove(userId: string, taskId: string): Promise<void> {
     const result = await this.db.query("DELETE FROM tasks WHERE user_id = $1 AND task_id = $2", [userId, taskId]);
     if (!result.rowCount) throw notFound("Task not found");
+  }
+
+  async removeUnchanged(userId: string, taskId: string, expected: FieldTimes): Promise<boolean> {
+    const result = await this.db.query(
+      "DELETE FROM tasks WHERE user_id = $1 AND task_id = $2 AND field_times = $3::jsonb",
+      [userId, taskId, JSON.stringify(expected)],
+    );
+    return result.rowCount === 1;
+  }
+
+  async getWithTimes(userId: string, taskId: string): Promise<{ task: TaskDto; times: FieldTimes } | null> {
+    const result = await this.db.query<TaskRow>(
+      `${TASK_SELECT} WHERE t.user_id = $1 AND t.task_id = $2 ${TASK_GROUP_BY}`,
+      [userId, taskId],
+    );
+    const row = result.rows[0];
+    return row ? { task: toDto(row), times: row.field_times } : null;
+  }
+
+  async listChanged(
+    userId: string,
+    since: string | null,
+    after: { xid: string; taskId: string } | null,
+    limit: number,
+  ): Promise<{ tasks: TaskDto[]; next: { xid: string; taskId: string } | null }> {
+    const result = await this.db.query<TaskRow & { changed_xid: string }>(
+      `${TASK_SELECT.replace("SELECT", "SELECT t.changed_xid::text AS changed_xid,")}
+       WHERE t.task_id IN (
+         SELECT task_id FROM tasks
+         WHERE user_id = $1 AND ($2::text IS NULL OR changed_xid >= $2::text::xid8)
+           AND ($3::text IS NULL OR (changed_xid, task_id) > ($3::text::xid8, $4::uuid))
+         ORDER BY changed_xid, task_id LIMIT $5
+       )
+       ${TASK_GROUP_BY} ORDER BY t.changed_xid, t.task_id`,
+      [userId, since, after?.xid ?? null, after?.taskId ?? null, limit],
+    );
+    const last = result.rows.length === limit ? result.rows.at(-1)! : null;
+    return { tasks: result.rows.map(toDto), next: last ? { xid: last.changed_xid, taskId: last.task_id } : null };
   }
 
   async duplicate(userId: string, taskId: string): Promise<TaskDto> {
@@ -473,6 +566,42 @@ export class TaskService {
       [userId, prefix ? prefix.replace(/[\\%_]/g, (m) => `\\${m}`) : null],
     );
     return result.rows.map((r) => ({ name: r.name, taskCount: Number(r.task_count) }));
+  }
+
+  async interpret(userId: string, timezone: string, text: string, writtenAt: Date): Promise<Suggestion> {
+    const categories = await this.db.query<{ category_id: string; name: string }>(
+      "SELECT category_id, name FROM categories WHERE user_id = $1 ORDER BY is_default DESC, created_at",
+      [userId],
+    );
+    const parsed = await this.ai.parse({
+      text,
+      now: writtenAt.toISOString(),
+      timezone,
+      categories: categories.rows.map((c) => c.name),
+    });
+    const category =
+      categories.rows.find((c) => c.name.toLowerCase() === parsed.category.toLowerCase()) ??
+      categories.rows.find((c) => c.name === "Personal") ??
+      categories.rows[0]!;
+    const { title, description, dueAt, estimatedMinutes, importance, tags, source } = parsed;
+    const priorityScore = await this.computePriority(userId, {
+      importance,
+      dueAt: dueAt ? new Date(dueAt) : null,
+      estimatedMinutes,
+      category: { id: category.category_id, name: category.name },
+    });
+    return {
+      title,
+      description,
+      dueAt,
+      estimatedMinutes,
+      importance,
+      tags,
+      categoryId: category.category_id,
+      categoryName: category.name,
+      priorityScore,
+      source,
+    };
   }
 
   async evaluate(
@@ -543,8 +672,9 @@ export class TaskService {
       estimatedMinutes: number | null;
       category: { id: string; name: string };
       pinnedScore: number | null;
+      scoreLater: boolean;
     },
-  ): Promise<{ seriesId: string; index: number; dueAt: Date; priorityScore: number } | null> {
+  ): Promise<PlannedOccurrence | null> {
     const seriesId = current.series_id ?? current.task_id;
     const later = await this.db.query(
       "SELECT 1 FROM tasks WHERE user_id = $1 AND series_id = $2 AND occurrence_index > $3 LIMIT 1",
@@ -553,26 +683,29 @@ export class TaskService {
     if (later.rowCount) return null;
     const next = await nextOccurrence(this.db, rule, timezone, current.occurrence_index + 1, new Date());
     const priorityScore =
-      fields.pinnedScore ?? (await this.computePriority(userId, { ...fields, dueAt: next.dueAt }));
-    return { seriesId, index: next.index, dueAt: next.dueAt, priorityScore };
+      fields.pinnedScore ??
+      (fields.scoreLater
+        ? deadlineOnlyPriority(next.dueAt, new Date())
+        : await this.computePriority(userId, { ...fields, dueAt: next.dueAt }));
+    return { seriesId, index: next.index, dueAt: next.dueAt, priorityScore, scoreLater: fields.scoreLater };
   }
 
   private async insertOccurrence(
     q: Queryable,
     sourceId: string,
-    plan: { seriesId: string; index: number; dueAt: Date; priorityScore: number },
+    plan: PlannedOccurrence,
   ): Promise<string | null> {
     const newId = randomUUID();
     const inserted = await q.query(
       `INSERT INTO tasks (task_id, user_id, category_id, title, description, due_at, estimated_minutes, importance,
                           priority_score, priority_overridden, category_overridden, recurrence_rule,
-                          series_id, occurrence_index)
+                          series_id, occurrence_index, scored_at)
        SELECT $2, user_id, category_id, title, description, $3, estimated_minutes, importance,
               CASE WHEN priority_overridden THEN priority_score ELSE $4 END, priority_overridden,
-              category_overridden, recurrence_rule, $5, $6
+              category_overridden, recurrence_rule, $5, $6, CASE WHEN $7 THEN '-infinity' ELSE now() END
        FROM tasks WHERE task_id = $1
        ON CONFLICT (series_id, occurrence_index) WHERE series_id IS NOT NULL DO NOTHING`,
-      [sourceId, newId, plan.dueAt, plan.priorityScore, plan.seriesId, plan.index],
+      [sourceId, newId, plan.dueAt, plan.priorityScore, plan.seriesId, plan.index, plan.scoreLater],
     );
     if (!inserted.rowCount) return null;
     await this.copyTagsAndSubtasks(q, sourceId, newId);
