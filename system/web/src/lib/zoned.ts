@@ -19,10 +19,17 @@ function wallClock(at: number, timezone: string): number {
   return Date.UTC(parts.year!, parts.month! - 1, parts.day, parts.hour, parts.minute, parts.second);
 }
 
+function instantOf(localMidnight: number, timezone: string): number {
+  const offsetNear = (at: number) => wallClock(at, timezone) - Math.floor(at / 1000) * 1000;
+  return localMidnight - offsetNear(localMidnight - offsetNear(localMidnight));
+}
+
 export function startOfDay(now: number, timezone: string, daysAhead: number): number {
   const local = new Date(wallClock(now, timezone));
-  const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + daysAhead);
-  const offsetNear = (at: number) => wallClock(at, timezone) - Math.floor(at / 1000) * 1000;
-  const guess = midnight - offsetNear(midnight);
-  return midnight - offsetNear(guess);
+  return instantOf(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + daysAhead), timezone);
+}
+
+export function startOfDate(date: string, timezone: string, daysAhead = 0): number {
+  const [year, month, day] = date.split("-").map(Number);
+  return instantOf(Date.UTC(year!, month! - 1, day! + daysAhead), timezone);
 }

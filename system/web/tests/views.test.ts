@@ -61,6 +61,7 @@ describe("choosing tasks", () => {
     expect(pick("all", { tag: "exam" })).toEqual(["late"]);
     expect(pick("all", { priority: "medium" })).toEqual(["tonight"]);
     expect(pick("all", { priority: "low", dueFrom: "2026-12-25" })).toEqual(["midnight", "far"]);
+    expect(pick("all", { dueTo: "2026-12-24" })).toEqual(["late", "tonight"]);
     expect(pick("all", { sort: "due" })).toEqual(["late", "tonight", "midnight", "far", "someday"]);
     expect(pick("all", { sort: "due", descending: true })).toEqual(["far", "midnight", "tonight", "late", "someday"]);
     expect(pick("all", { sort: "title" })[0]).toBe("someday");

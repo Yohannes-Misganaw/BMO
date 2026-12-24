@@ -1,5 +1,5 @@
 import type { Task, TaskView } from "../types";
-import { startOfDay } from "../zoned";
+import { startOfDate, startOfDay } from "../zoned";
 
 export type SortKey = "priority" | "due" | "created" | "title";
 export type PriorityLevel = "high" | "medium" | "low";
@@ -76,8 +76,8 @@ export function selectTasks(
   const days = { tomorrow: startOfDay(now, timezone, 1), nextWeek: startOfDay(now, timezone, 8) };
   const words = search.toLowerCase().replaceAll("#", " ").split(/\s+/).filter(Boolean);
   const range = filters.priority ? PRIORITY_RANGES[filters.priority] : null;
-  const from = filters.dueFrom ? new Date(`${filters.dueFrom}T00:00`).getTime() : null;
-  const to = filters.dueTo ? new Date(`${filters.dueTo}T23:59:59.999`).getTime() : null;
+  const from = filters.dueFrom ? startOfDate(filters.dueFrom, timezone) : null;
+  const to = filters.dueTo ? startOfDate(filters.dueTo, timezone, 1) : null;
   const tag = filters.tag.toLowerCase();
   const ranks = new Map<string, number>();
 
@@ -89,7 +89,7 @@ export function selectTasks(
     if (range && (task.priorityScore < range[0] || task.priorityScore >= range[1])) continue;
     const due = time(task.dueAt);
     if (from !== null && (due === null || due < from)) continue;
-    if (to !== null && (due === null || due > to)) continue;
+    if (to !== null && (due === null || due >= to)) continue;
     if (words.length) {
       const rank = relevance(task, words);
       if (!rank) continue;
