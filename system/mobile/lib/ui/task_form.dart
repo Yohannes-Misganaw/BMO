@@ -100,7 +100,7 @@ class _TaskFormState extends State<TaskForm> {
       context: context,
       initialTime: current == null ? const TimeOfDay(hour: 17, minute: 0) : TimeOfDay.fromDateTime(current),
     );
-    if (time == null) return;
+    if (time == null || !mounted) return;
     setState(() => _dueAt = DateTime(date.year, date.month, date.day, time.hour, time.minute).toUtc());
   }
 

@@ -45,22 +45,14 @@ class WeeklyPanel extends StatefulWidget {
   State<WeeklyPanel> createState() => _WeeklyPanelState();
 }
 
-class _WeeklyPanelState extends State<WeeklyPanel> {
+class _WeeklyPanelState extends State<WeeklyPanel> with LoadsWhenOnline {
   static const _reviewPath = '/api/insights/weekly-review';
-  bool _started = false;
   Json? _review;
   Json? _prefs;
   Status? _status;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
+  Future<void> load() async {
     final store = StoreScope.of(context);
     try {
       final (review, prefs) = await (store.cached(_reviewPath), store.cached('/api/preferences')).wait;
@@ -69,6 +61,7 @@ class _WeeklyPanelState extends State<WeeklyPanel> {
       setState(() {
         _review = found == null ? null : Map<String, dynamic>.from(found);
         _prefs = Map<String, dynamic>.from(prefs.data['preferences'] as Map);
+        _status = null;
       });
       if (found == null || found['readAt'] != null || review.savedAt != null) return;
       await store.api.post('$_reviewPath/${found['id']}/read');
@@ -147,21 +140,13 @@ class StatsPanel extends StatefulWidget {
   State<StatsPanel> createState() => _StatsPanelState();
 }
 
-class _StatsPanelState extends State<StatsPanel> {
+class _StatsPanelState extends State<StatsPanel> with LoadsWhenOnline {
   Json? _stats;
   DateTime? _savedAt;
   Status? _status;
-  bool _started = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
+  Future<void> load() async {
     final period = widget.period;
     try {
       final (:data, :savedAt) = await StoreScope.of(context).cached('/api/insights/stats?period=$period');

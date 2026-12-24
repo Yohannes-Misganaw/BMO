@@ -269,6 +269,48 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('counts only tasks when a long list is cut short', (tester) async {
+    for (var i = 0; i < 100; i += 1) {
+      server.tasks['t$i'] = taskJson('t$i', {'dueAt': isoTime(DateTime.now().subtract(Duration(days: 2, minutes: i)))});
+    }
+    await start(tester);
+    await tap(tester, page('Tasks'));
+    expect(find.text('Showing the first 99 of 100 tasks'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('pages opened offline fill in once the connection is back', (tester) async {
+    await start(tester);
+    for (final (name, content) in [('You', 'Focus time'), ('Insights', 'Completed per day')]) {
+      server.failure = Failure.unreachable;
+      await session.store!.sync();
+      await tap(tester, page(name));
+      expect(find.text(content), findsNothing);
+      expect(find.textContaining('Cannot reach the server'), findsWidgets);
+      server.failure = Failure.none;
+      await session.store!.sync();
+      await settle(tester);
+      expect(find.text(content), findsOneWidget);
+      expect(find.textContaining('Cannot reach the server'), findsNothing);
+    }
+    await stop(tester);
+  });
+
+  testWidgets('says the plan settings were saved even when planning again fails', (tester) async {
+    server.routes['PATCH /api/preferences'] = (body) => {
+      'preferences': {...defaultPreferences, ...body},
+    };
+    await start(tester);
+    server.routes['POST /api/recommendations/daily'] = (_) => throw const ApiException(429, 'limited', 'Too many');
+    await tap(tester, page('You'));
+    await tap(tester, find.text('Daily plan and weekly review'));
+    await tester.enterText(field('Focus time a day, in hours'), '3');
+    await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+    expect(find.textContaining('Saved.'), findsOneWidget);
+    expect(find.text('Too many'), findsNothing);
+    await stop(tester);
+  });
+
   testWidgets('returns to the sign-in screen when the session is ended elsewhere', (tester) async {
     await start(tester);
     await tap(tester, page('You'));

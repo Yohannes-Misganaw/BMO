@@ -97,8 +97,13 @@ class _PlanSettingsState extends State<PlanSettings> {
         _status = success('Saved.');
       });
       if (!replan) return;
-      await store.api.post('/api/recommendations/daily');
-      if (mounted) setState(() => _status = success('Saved, and today is planned again.'));
+      try {
+        await store.api.post('/api/recommendations/daily');
+        if (mounted) setState(() => _status = success('Saved, and today is planned again.'));
+      } on ApiException catch (error) {
+        debugPrint('Today was not planned again: $error');
+        if (mounted) setState(() => _status = success('Saved. Use “Plan again” on Home to update today.'));
+      }
     } on ApiException catch (error) {
       if (mounted) setState(() => _status = failure(error));
     } finally {

@@ -20,26 +20,22 @@ class YouScreen extends StatefulWidget {
   State<YouScreen> createState() => _YouScreenState();
 }
 
-class _YouScreenState extends State<YouScreen> {
+class _YouScreenState extends State<YouScreen> with LoadsWhenOnline {
   static const _path = '/api/preferences';
   Json? _prefs;
   Status? _status;
-  bool _started = false;
   bool _busy = false;
   bool _leaving = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
+  Future<void> load() async {
     try {
       final (:data, savedAt: _) = await StoreScope.of(context).cached(_path);
-      if (mounted) setState(() => _prefs = Map<String, dynamic>.from(data['preferences'] as Map));
+      if (!mounted) return;
+      setState(() {
+        if (_prefs == null) _status = null;
+        _prefs = Map<String, dynamic>.from(data['preferences'] as Map);
+      });
     } on ApiException catch (error) {
       if (mounted) setState(() => _status = failure(error));
     }
@@ -47,7 +43,7 @@ class _YouScreenState extends State<YouScreen> {
 
   Future<void> _open(Widget page) async {
     await openPage(context, page);
-    if (mounted) await _load();
+    if (mounted) await load();
   }
 
   Future<void> _setChannels(Channels channels, {required bool asksPermission}) async {

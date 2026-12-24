@@ -116,6 +116,8 @@ class _TasksScreenState extends State<TasksScreen> {
       for (final task in done) _TaskRow(task),
     ];
     final visible = rows.take(_limit).toList();
+    final total = shown.length + done.length;
+    final showing = visible.whereType<_TaskRow>().length;
     final keys = {
       for (final (index, row) in visible.indexed)
         if (row is _TaskRow) ValueKey(row.task.id): index,
@@ -192,7 +194,7 @@ class _TasksScreenState extends State<TasksScreen> {
               child: Text(switch (rows) {
                 [] when narrowed => 'No tasks match. Try other words or clear the filters.',
                 [] => _emptyText(view),
-                _ when rows.length > _limit => 'Showing the first $_limit of ${plural(shown.length, 'task')}',
+                _ when rows.length > _limit => 'Showing the first $showing of ${plural(total, 'task')}',
                 _ => plural(shown.length, 'task'),
               }, style: Theme.of(context).textTheme.bodySmall!.copyWith(fontSize: 15)),
             ),
