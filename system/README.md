@@ -38,8 +38,39 @@ cd mobile && flutter pub get && flutter run -d linux   # or windows, macos, or a
 
 Set `OPENAI_API_KEY` for the AI service to use the LLM parser. Without it, or when the OpenAI call
 fails, the service parses with deterministic rules and marks the result `"source": "rules"`.
+The AI service keeps the last 1,000 usable OpenAI answers in memory for up to a day, so repeating a request later usually
+costs nothing (NFR-218).
 
 Full containerized stack (backend + AI service + db): `docker compose --profile full up --build`.
+
+## Deployment
+
+`docker-compose.prod.yml` runs everything on one Docker host. Only the proxy is reachable from outside.
+
+```bash
+cd system
+cp .env.example .env     # set DOMAIN and the three secrets; add OPENAI_API_KEY and SMTP_URL
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+- **HTTPS:** [Caddy](https://caddyserver.com) gets and renews a certificate for `DOMAIN`, which must point at this host
+  with ports 80 and 443 open. It accepts TLS 1.2 and 1.3 only. Pages opened over HTTP are redirected; API calls over
+  HTTP are refused with 403. `DOMAIN=localhost` works for a trial, with a certificate your browser does not trust.
+- **Services:** `proxy`, `web`, `backend` (`BACKEND_COPIES`, 2 by default), `worker`, `ai-service` and `db`. The worker is
+  the backend image with the scheduled jobs on; run exactly one. The copies have `BACKGROUND_JOBS=off`. Each copy
+  counts failed sign-ins itself, so the proxy sends all account requests from one address to the same copy.
+- **Secrets:** the stack does not start without `POSTGRES_PASSWORD`, `JWT_SECRET` and `AI_SERVICE_TOKEN`. Use
+  `openssl rand -hex 32`, since the database password becomes part of a URL.
+- **First administrator:** `docker compose -f docker-compose.prod.yml exec worker node dist/cli/admin-role.js
+  someone@example.com`; see [Administration](#administration-fr-143fr-146).
+- **Backup:** `docker compose -f docker-compose.prod.yml exec -T db pg_dump -U taps taps | gzip > taps.sql.gz`.
+- **Apps:** build them with `--dart-define=API_URL=https://<DOMAIN>`.
+
+`loadtest/run.sh` starts a separate copy of this stack with 10,000 accounts, one of which has 10,000 tasks, and fails if
+search, synchronization or everyday requests are slower than NFR-201, NFR-203, NFR-204 and NFR-216 allow while every
+account has a client open. It needs ports 80 and 443 and removes its data afterwards. The *Load test* workflow runs it
+on GitHub's four-core machines, which the load generator shares. Requests reuse open connections, as browsers and phones
+do.
 
 ## Quality gates
 

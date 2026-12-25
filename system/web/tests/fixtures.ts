@@ -1,8 +1,8 @@
 import type { Category, Task, User } from "@/lib/types";
 
 export const CATEGORIES: Category[] = [
-  { id: "c-academic", name: "Academic", isDefault: true, taskCount: 0 },
-  { id: "c-personal", name: "Personal", isDefault: true, taskCount: 0 },
+  { id: "c-academic", name: "Academic", isDefault: true },
+  { id: "c-personal", name: "Personal", isDefault: true },
 ];
 
 export const USER: User = {

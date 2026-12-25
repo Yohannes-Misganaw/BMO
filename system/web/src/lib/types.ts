@@ -41,7 +41,7 @@ export type Recurrence = { unit: RecurrenceUnit; interval: number };
 
 export type Subtask = { id: string; title: string; isCompleted: boolean; completedAt: string | null; sortOrder: number };
 
-export type Category = { id: string; name: string; isDefault: boolean; taskCount: number };
+export type Category = { id: string; name: string; isDefault: boolean };
 
 export type Suggestion = {
   title: string;

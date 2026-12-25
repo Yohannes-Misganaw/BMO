@@ -1,0 +1,103 @@
+name: taps
+
+x-backend: &backend
+  build: ./backend
+  image: taps-backend
+  environment: &backend-environment
+    DATABASE_URL: postgres://taps:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/taps
+    JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+    AI_SERVICE_URL: http://ai-service:8100
+    AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?Set AI_SERVICE_TOKEN}
+    AI_DAILY_QUOTA: ${AI_DAILY_QUOTA:-100}
+    AI_DAILY_RECOMMENDATION_QUOTA: ${AI_DAILY_RECOMMENDATION_QUOTA:-10}
+    AI_DAILY_REMINDER_QUOTA: ${AI_DAILY_REMINDER_QUOTA:-50}
+    OPENAI_INPUT_PRICE_PER_MILLION: ${OPENAI_INPUT_PRICE_PER_MILLION:-0.15}
+    OPENAI_OUTPUT_PRICE_PER_MILLION: ${OPENAI_OUTPUT_PRICE_PER_MILLION:-0.60}
+    REMINDER_TICK_MS: ${REMINDER_TICK_MS:-30000}
+    WEB_URL: https://${DOMAIN}
+    CORS_ORIGINS: https://${DOMAIN}
+    SMTP_URL: ${SMTP_URL:-}
+    MAIL_FROM: ${MAIL_FROM:-TaPS <no-reply@${DOMAIN}>}
+  depends_on:
+    db:
+      condition: service_healthy
+    ai-service:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:4000/health"]
+    interval: 10s
+    timeout: 5s
+    retries: 10
+  restart: unless-stopped
+
+services:
+  proxy:
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to the address people will open, such as taps.example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/login"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    <<: *backend
+    environment:
+      <<: *backend-environment
+      BACKGROUND_JOBS: "off"
+    deploy:
+      replicas: ${BACKEND_COPIES:-2}
+
+  worker:
+    <<: *backend
+
+  ai-service:
+    build: ./ai-service
+    environment:
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?Set AI_SERVICE_TOKEN}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: taps
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: taps
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taps -d taps"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy-data:
+  caddy-config:

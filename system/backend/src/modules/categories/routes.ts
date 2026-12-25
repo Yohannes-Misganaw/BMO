@@ -24,9 +24,9 @@ function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: string }).code === "23505";
 }
 
-export type CategoryDto = ReturnType<typeof toDto>;
+type CategoryDto = ReturnType<typeof toDto>;
 
-export async function listCategories(db: Db, userId: string): Promise<CategoryDto[]> {
+async function listCategories(db: Db, userId: string): Promise<CategoryDto[]> {
   const result = await db.query<CategoryRow>(
     `SELECT c.category_id, c.name, c.is_default, c.created_at, count(t.task_id) AS task_count
      FROM categories c LEFT JOIN tasks t ON t.category_id = c.category_id
