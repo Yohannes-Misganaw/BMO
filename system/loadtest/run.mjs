@@ -10,7 +10,7 @@ const LIMITS = { interactiveMs: 200, searchMs: 1000, syncMs: 10_000 };
 const LARGE_ACCOUNT_TASKS = 10_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const OPEN_CONNECTIONS = 256;
-const WARM_UP_SECONDS = 5;
+const WARM_UP_SECONDS = 15;
 const failures = [];
 let compressed = 0;
 
@@ -144,26 +144,31 @@ const opened = await runAtRate(200, clients.length / 200, (i) => sync(clients[i 
 report("open a client", opened, LIMITS.syncMs);
 
 const rate = Math.round(clients.length / Number(POLL_SECONDS));
-const times = { poll: [], create: [], today: [] };
-const bySecond = [];
-await runAtRate(rate, WARM_UP_SECONDS, (i) => sync(clients[(i * 7) % clients.length]));
-const measuredFrom = performance.now();
-await runAtRate(rate, Number(SECONDS), async (i) => {
-  const client = clients[(i * 7) % clients.length];
-  const kind = i % 50 === 0 ? "create" : i % 50 === 1 ? "today" : "poll";
-  const second = Math.floor((performance.now() - measuredFrom) / 1000);
-  const done =
-    kind === "create"
-      ? await call(client, "/api/tasks", { title: "Load task", dueAt: new Date(Date.now() + 86_400_000).toISOString() })
-      : kind === "today"
-        ? await call(client, "/api/tasks?view=today")
-        : await sync(client);
-  times[kind].push(done.ms);
-  (bySecond[second] ??= []).push(done.ms);
-  return done;
-});
+async function useApp(seconds) {
+  const times = { poll: [], create: [], today: [] };
+  const bySecond = [];
+  const started = performance.now();
+  await runAtRate(rate, seconds, async (i) => {
+    const client = clients[(i * 7) % clients.length];
+    const kind = i % 50 === 0 ? "create" : i % 50 === 1 ? "today" : "poll";
+    const second = Math.floor((performance.now() - started) / 1000);
+    const done =
+      kind === "create"
+        ? await call(client, "/api/tasks", { title: "Load task", dueAt: new Date(Date.now() + 86_400_000).toISOString() })
+        : kind === "today"
+          ? await call(client, "/api/tasks?view=today")
+          : await sync(client);
+    times[kind].push(done.ms);
+    (bySecond[second] ??= []).push(done.ms);
+    return done;
+  });
+  return { times, slowest: bySecond.map((values) => quantile(values, 0.95).toFixed(0)).join(" ") };
+}
+
+const warmUp = await useApp(WARM_UP_SECONDS);
+const { times, slowest } = await useApp(Number(SECONDS));
 console.log(`     ${clients.length} open clients, ${rate} requests a second for ${SECONDS} s`);
-console.log(`     p95 by second: ${bySecond.map((values) => quantile(values, 0.95).toFixed(0)).join(" ")}`);
+console.log(`     p95 by second: ${slowest} (warm-up, not counted: ${warmUp.slowest})`);
 report("check for changes", times.poll, LIMITS.interactiveMs);
 report("create a task", times.create, LIMITS.interactiveMs);
 report("open Today", times.today, LIMITS.interactiveMs);
