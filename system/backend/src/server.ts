@@ -16,6 +16,7 @@ import { rescoreStaleTasks } from "./modules/tasks/rescore.js";
 import { TaskService } from "./modules/tasks/service.js";
 
 const MINUTE_MS = 60_000;
+const PROXY_KEEPS_CONNECTIONS_MS = 2 * MINUTE_MS;
 
 const config = loadConfig();
 const db = createPool(config.DATABASE_URL);
@@ -28,28 +29,33 @@ const server = createApp({ config, db, ai, mailer: createMailer(config) }).liste
   console.log(`TaPS backend listening on :${config.PORT}`);
 });
 
-const quota = createQuota(db, config);
-const scheduler = new ReminderScheduler(db, ai, quota, new UnconfiguredPushSender(), {
-  push: { attempts: 3, baseDelayMs: 1000 },
-  batchSize: 50,
-});
-const stopScheduler = config.REMINDER_TICK_MS > 0 ? scheduler.start(config.REMINDER_TICK_MS) : async () => {};
+server.keepAliveTimeout = PROXY_KEEPS_CONNECTIONS_MS + MINUTE_MS;
 
-const aiQueue = new AiTaskQueue(db, new TaskService(db, ai), quota);
-const weekly = new WeeklyReviewService(db, ai, quota);
-const stopJobs = [
-  startJob("Heartbeat", MINUTE_MS / 2, () => recordHeartbeat(db)),
-  startJob("Account maintenance", 60 * MINUTE_MS, () => purgeExpiredAccounts(db)),
-  startJob("Weekly reviews", MINUTE_MS, () => weekly.generateDue(50)),
-  startJob("Queued AI requests", 5000, async (signal) => {
-    if ((await aiQueue.run(20, signal)) && !signal.aborted) await rescoreStaleTasks(db, ai);
-  }),
-  startJob("Priority refresh", 5 * MINUTE_MS, () => rescoreStaleTasks(db, ai)),
-];
+function startBackgroundJobs() {
+  const quota = createQuota(db, config);
+  const scheduler = new ReminderScheduler(db, ai, quota, new UnconfiguredPushSender(), {
+    push: { attempts: 3, baseDelayMs: 1000 },
+    batchSize: 50,
+  });
+
+  const aiQueue = new AiTaskQueue(db, new TaskService(db, ai), quota);
+  const weekly = new WeeklyReviewService(db, ai, quota);
+  return [
+    ...(config.REMINDER_TICK_MS > 0 ? [scheduler.start(config.REMINDER_TICK_MS)] : []),
+    startJob("Heartbeat", MINUTE_MS / 2, () => recordHeartbeat(db)),
+    startJob("Account maintenance", 60 * MINUTE_MS, () => purgeExpiredAccounts(db)),
+    startJob("Weekly reviews", MINUTE_MS, () => weekly.generateDue(50)),
+    startJob("Queued AI requests", 5000, async (signal) => {
+      if ((await aiQueue.run(20, signal)) && !signal.aborted) await rescoreStaleTasks(db, ai);
+    }),
+    startJob("Priority refresh", 5 * MINUTE_MS, () => rescoreStaleTasks(db, ai)),
+  ];
+}
+
+const stopJobs = config.BACKGROUND_JOBS === "on" ? startBackgroundJobs() : [];
 
 const shutdown = () => {
   server.close(async () => {
-    await stopScheduler();
     await Promise.all(stopJobs.map((stop) => stop()));
     await db.end();
     process.exit(0);

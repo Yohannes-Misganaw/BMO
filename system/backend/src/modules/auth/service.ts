@@ -22,7 +22,7 @@ export type PublicUser = {
   createdAt: string;
 };
 
-type UserRow = {
+export type UserRow = {
   user_id: string;
   username: string;
   email: string;
@@ -38,7 +38,7 @@ type UserRow = {
   created_at: Date;
 };
 
-const USER_COLUMNS = `u.user_id, u.username, u.email, u.password_hash, u.display_name, u.timezone, u.role,
+export const USER_COLUMNS = `u.user_id, u.username, u.email, u.password_hash, u.display_name, u.timezone, u.role,
   u.account_status, u.deletion_scheduled_at, to_char(u.work_start, 'HH24:MI') AS work_start,
   to_char(u.work_end, 'HH24:MI') AS work_end, u.avatar_updated_at, u.created_at`;
 

@@ -54,7 +54,7 @@ export function createApp({ config, db, ai, mailer }: AppDeps): Express {
   const quota = createQuota(db, config);
   const recommendations = new RecommendationService(db, ai, quota, taskService);
   const subtaskService = new SubtaskService(db);
-  const sync = new SyncService(db, ai, taskService, subtaskService, new AiTaskQueue(db, taskService, quota), authService);
+  const sync = new SyncService(db, ai, taskService, subtaskService, new AiTaskQueue(db, taskService, quota));
   const weekly = new WeeklyReviewService(db, ai, quota);
 
   app.get("/health", async (_req, res) => {

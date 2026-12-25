@@ -16,6 +16,7 @@ const envSchema = z.object({
   AI_DAILY_REMINDER_QUOTA: z.coerce.number().int().nonnegative().default(50),
   OPENAI_INPUT_PRICE_PER_MILLION: z.coerce.number().nonnegative().default(0.15),
   OPENAI_OUTPUT_PRICE_PER_MILLION: z.coerce.number().nonnegative().default(0.6),
+  BACKGROUND_JOBS: z.enum(["on", "off"]).default("on"),
   REMINDER_TICK_MS: z.coerce.number().int().nonnegative().default(30_000),
   WEB_URL: z.string().url().default("http://localhost:3000"),
   SMTP_URL: z.string().optional().transform((value) => value || undefined),

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import type { Express } from "express";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createQuota } from "../src/app.js";
+import { createApp, createQuota } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { AiTaskQueue } from "../src/modules/ai/task-queue.js";
 import type { SyncResponse } from "../src/modules/sync/service.js";
@@ -331,6 +332,47 @@ describe("merging edits from two devices", () => {
     for (const { results } of answers) {
       expect(results).toMatchObject([{ status: "applied", title: "Mine", overwritten: [{ field: "title", winner: "this-device" }] }]);
     }
+  });
+
+  it("applies a change once when the same request reaches two copies of the server", async () => {
+    const taskId = randomUUID();
+    const body = {
+      clientId: randomUUID(),
+      sentAt: new Date().toISOString(),
+      cursor: null,
+      changes: [
+        { id: randomUUID(), at: minutesAgo(2), type: "task.create", taskId, fields: { title: "Once" } },
+        { id: randomUUID(), at: minutesAgo(1), type: "step.add", taskId, stepId: randomUUID(), title: "Step" },
+      ],
+    };
+    const copies = [ctx.app, createApp({ config: loadConfig(), db: ctx.db, ai: ctx.ai, mailer: ctx.mailer })];
+    const send = (app: Express) => request(app).post("/api/sync").set("authorization", `Bearer ${token}`).send(body);
+    for (const { body: answer } of await Promise.all([...copies, ...copies, ...copies].map(send))) {
+      expect(answer.results).toMatchObject([{ status: "applied" }, { status: "applied" }]);
+      expect(answer.tasks[0].subtasks).toHaveLength(1);
+    }
+  });
+
+  it("keeps working after the database drops every idle connection", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const change = (title: string) => ({
+      clientId: randomUUID(),
+      sentAt: new Date().toISOString(),
+      cursor: null,
+      changes: [{ id: randomUUID(), at: minutesAgo(1), type: "task.create", taskId: randomUUID(), fields: { title } }],
+    });
+    const send = (title: string) =>
+      request(ctx.app).post("/api/sync").set("authorization", `Bearer ${token}`).send(change(title)).expect(200);
+    await send("Before");
+    const { rowCount } = await ctx.db.query(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+       WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'idle'`,
+    );
+    expect(rowCount).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledTimes(rowCount!));
+    const { body } = await send("After");
+    expect(body.results).toMatchObject([{ status: "applied" }]);
+    logged.mockRestore();
   });
 
   it("still queues the AI request when creating the task was interrupted before that", async () => {

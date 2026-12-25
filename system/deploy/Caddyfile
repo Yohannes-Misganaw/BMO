@@ -1,0 +1,47 @@
+(backend) {
+	reverse_proxy {
+		dynamic a backend 4000 {
+			refresh 5s
+		}
+		lb_try_duration 5s
+		{block}
+	}
+}
+
+{$DOMAIN} {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+	encode zstd gzip {
+		minimum_length 4096
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	handle /api/auth/* {
+		import backend {
+			lb_policy client_ip_hash
+		}
+	}
+	handle /api/* {
+		import backend {
+			lb_policy least_conn
+		}
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}
+
+http://{$DOMAIN} {
+	handle /api/* {
+		respond "Use HTTPS" 403
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}

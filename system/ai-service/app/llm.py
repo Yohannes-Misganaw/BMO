@@ -1,10 +1,12 @@
 import json
 import logging
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from openai import AsyncOpenAI
 
+from .cache import AnswerCache
 from .reminders import plan
 from .rules import infer_category
 from .schemas import (
@@ -159,6 +161,20 @@ class OpenAIAssistant:
     def __init__(self, api_key: str, model: str, timeout_seconds: float) -> None:
         self._client = AsyncOpenAI(api_key=api_key, timeout=timeout_seconds, max_retries=1)
         self._model = model
+        self._cache = AnswerCache()
+
+    async def _answer[T](
+        self, prompt: str, payload: dict, schema: dict, temperature: float, read: Callable[[dict], T | None]
+    ) -> T:
+        key = self._cache.key(schema["name"], payload)
+        saved = self._cache.get(key)
+        data = saved if saved is not None else await self._complete(prompt, payload, schema, temperature)
+        result = read(data)
+        if result is None:
+            raise ValueError(f"completion for {schema['name']} was not usable")
+        if saved is None:
+            self._cache.put(key, data)
+        return result
 
     async def _complete(self, prompt: str, payload: dict, schema: dict, temperature: float) -> dict:
         completion = await self._client.chat.completions.create(
@@ -186,8 +202,9 @@ class OpenAIAssistant:
             "time_zone": request.timezone,
             "categories": request.categories,
         }
-        data = await self._complete(SYSTEM_PROMPT, payload, RESPONSE_SCHEMA, 0)
-        return to_parsed_task(data, request, tz)
+        return await self._answer(
+            SYSTEM_PROMPT, payload, RESPONSE_SCHEMA, 0, lambda data: to_parsed_task(data, request, tz)
+        )
 
     async def recommend(self, request: RecommendRequest) -> RecommendResponse:
         tz = ZoneInfo(request.timezone)
@@ -207,11 +224,9 @@ class OpenAIAssistant:
                 for t in request.tasks
             ],
         }
-        data = await self._complete(RECOMMEND_PROMPT, payload, RECOMMEND_SCHEMA, 0.2)
-        result = to_recommendation(data, request)
-        if result is None:
-            raise ValueError("completion did not rank exactly the given tasks")
-        return result
+        return await self._answer(
+            RECOMMEND_PROMPT, payload, RECOMMEND_SCHEMA, 0.2, lambda data: to_recommendation(data, request)
+        )
 
     async def reminders(self, request: ReminderRequest) -> ReminderResponse:
         tz = ZoneInfo(request.timezone)
@@ -229,11 +244,9 @@ class OpenAIAssistant:
                 "category": task.category,
             },
         }
-        data = await self._complete(REMINDER_PROMPT, payload, REMINDER_SCHEMA, 0.2)
-        result = to_reminders(data, request)
-        if result is None:
-            raise ValueError("completion did not produce usable reminders")
-        return result
+        return await self._answer(
+            REMINDER_PROMPT, payload, REMINDER_SCHEMA, 0.2, lambda data: to_reminders(data, request)
+        )
 
     async def evaluate(self, request: EvaluateRequest) -> EvaluateResponse:
         tz = ZoneInfo(request.timezone)
@@ -241,10 +254,12 @@ class OpenAIAssistant:
             "title": request.title,
             "description": request.description,
             "due_local": _local(request.due_at, tz),
-            "current_local_time": _local(request.now, tz),
+            "current_local_date": request.now.astimezone(tz).strftime("%Y-%m-%d (%A)"),
             "categories": request.categories,
         }
-        return to_evaluation(await self._complete(EVALUATE_PROMPT, payload, EVALUATE_SCHEMA, 0), request)
+        return await self._answer(
+            EVALUATE_PROMPT, payload, EVALUATE_SCHEMA, 0, lambda data: to_evaluation(data, request)
+        )
 
     async def weekly_review(self, request: WeeklyReviewRequest) -> WeeklyReviewResponse:
         tz = ZoneInfo(request.timezone)
@@ -268,10 +283,7 @@ class OpenAIAssistant:
                 for t in request.upcoming
             ],
         }
-        result = to_weekly_review(await self._complete(WEEKLY_PROMPT, payload, WEEKLY_SCHEMA, 0.3))
-        if result is None:
-            raise ValueError("completion did not contain a usable weekly review")
-        return result
+        return await self._answer(WEEKLY_PROMPT, payload, WEEKLY_SCHEMA, 0.3, to_weekly_review)
 
 
 def _local(moment: datetime | None, tz: ZoneInfo) -> str | None:
