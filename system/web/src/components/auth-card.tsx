@@ -18,15 +18,15 @@ function Brand({ className = "" }: { className?: string }) {
 function ArtPanel({ art }: { art: Art }) {
   if (art === "sea") {
     return (
-      <div className="art art-sea hidden min-w-0 flex-col overflow-hidden rounded-[40px] p-11 text-white lg:flex">
+      <aside aria-label="About TaPS" className="art art-sea hidden min-w-0 flex-col overflow-hidden rounded-[40px] p-11 text-white lg:flex">
         <Brand />
         <p className={`mt-8 text-[3.25rem] leading-[1.1] ${artHeading}`}>Know what to do next, and why.</p>
         <StackedBars className="m-auto w-105 max-w-full" />
-      </div>
+      </aside>
     );
   }
   return (
-    <div className="art art-dusk hidden min-w-0 flex-col overflow-hidden rounded-[40px] p-11 text-white lg:flex">
+    <aside aria-label="About TaPS" className="art art-dusk hidden min-w-0 flex-col overflow-hidden rounded-[40px] p-11 text-white lg:flex">
       <Brand />
       <div aria-hidden className="my-auto flex flex-col gap-3.5 py-8">
         <p className="ml-auto max-w-110 rounded-[24px_24px_6px_24px] bg-ink px-5.5 py-4 text-lg leading-snug font-medium">
@@ -48,7 +48,7 @@ function ArtPanel({ art }: { art: Art }) {
         </div>
       </div>
       <p className={`text-[2.75rem] leading-[1.1] ${artHeading}`}>Write it once. It lands in the right place.</p>
-    </div>
+    </aside>
   );
 }
 
@@ -94,7 +94,9 @@ export function AuthCard({
   return (
     <div className="flex flex-1 flex-col p-5 sm:p-11">
       <Glow scene="home" />
-      <Brand />
+      <header>
+        <Brand />
+      </header>
       <main className="glass m-auto w-full max-w-115 rounded-lg p-6 shadow-panel sm:p-9">{form}</main>
     </div>
   );

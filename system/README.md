@@ -70,7 +70,8 @@ docker compose -f docker-compose.prod.yml up -d --build
 search, synchronization or everyday requests are slower than NFR-201, NFR-203, NFR-204 and NFR-216 allow while every
 account has a client open. It needs ports 80 and 443 and removes its data afterwards. The *Load test* workflow runs it
 on GitHub's four-core machines, which the load generator shares. Requests reuse open connections, as browsers and phones
-do.
+do. In the first 15 seconds at full load a failed request fails the test, but response times are only printed: newly
+started copies answer in up to 0.8 seconds for about six seconds, so deploy at a quiet time.
 
 ## Quality gates
 
