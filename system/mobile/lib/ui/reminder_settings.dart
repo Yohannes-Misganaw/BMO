@@ -233,7 +233,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 6),
         Panel(
           title: 'Reminders by category',
           description: 'Override the window, limit or channels for one category.',

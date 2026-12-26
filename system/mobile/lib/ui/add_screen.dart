@@ -109,6 +109,8 @@ class _AddScreenState extends State<AddScreen> {
       leading: const CloseRoundButton(),
       child: PageBody(
         maxWidth: 640,
+        edge: 18,
+        gap: 14,
         children: [
           Text('Type it the way you would say it.', style: Theme.of(context).textTheme.headlineMedium),
           TextField(
@@ -147,6 +149,7 @@ class _AddScreenState extends State<AddScreen> {
           else ...[
             FilledButton.icon(
               onPressed: _busy ? null : _interpret,
+              style: tallButton,
               icon: _busy
                   ? SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: p.ink2))
                   : const Icon(Icons.auto_awesome_outlined, size: 19),

@@ -11,7 +11,6 @@ import 'package:bmo/data/models.dart';
 import 'package:bmo/data/reminders.dart';
 import 'package:bmo/data/session.dart';
 import 'package:bmo/ui/app.dart';
-import 'package:bmo/ui/glow.dart';
 import 'package:bmo/ui/task_tile.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 
@@ -34,7 +33,8 @@ void main() {
   zones.initializeTimeZones();
 
   Finder field(String label) => find.widgetWithText(TextField, label);
-  Finder page(String label) => find.descendant(of: find.byType(GlassBar), matching: find.text(label));
+  Finder page(String label) =>
+      find.descendant(of: find.byKey(const ValueKey('pages')), matching: find.byTooltip(label));
 
   Future<void> capture(WidgetTester tester, String name) async {
     if (_screenshots.isEmpty) return;

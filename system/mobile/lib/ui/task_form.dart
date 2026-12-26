@@ -9,6 +9,8 @@ import '../data/reasons.dart';
 import '../data/views.dart';
 import '../format.dart';
 import 'app.dart';
+import 'charts.dart';
+import 'glow.dart';
 import 'kit.dart';
 import 'theme.dart';
 
@@ -169,22 +171,18 @@ class _TaskFormState extends State<TaskForm> {
   InputDecoration _decoration(
     String label, {
     bool isFilled = false,
-    String? helper,
+    String? note,
     bool isLong = false,
     bool isMenu = false,
   }) {
     if (widget.suggestion == null || !isFilled) {
-      return InputDecoration(labelText: label, helperText: helper, alignLabelWithHint: isLong);
+      return InputDecoration(labelText: label, suffixText: note, alignLabelWithHint: isLong);
     }
     final good = Palette.of(context).good;
     return InputDecoration(
       labelText: label,
-      helperText: helper,
+      suffixText: note,
       alignLabelWithHint: isLong,
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: good, width: 1.5),
-      ),
       suffixIcon: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
@@ -214,6 +212,7 @@ class _TaskFormState extends State<TaskForm> {
               flex: 2,
               child: OutlinedButton(
                 onPressed: () => setState(() => _showsAll = true),
+                style: tallButton,
                 child: const Text('More fields', textAlign: TextAlign.center),
               ),
             ),
@@ -223,6 +222,7 @@ class _TaskFormState extends State<TaskForm> {
             flex: 3,
             child: FilledButton(
               onPressed: _save,
+              style: tallButton,
               child: const Text('Save task', textAlign: TextAlign.center),
             ),
           ),
@@ -235,28 +235,22 @@ class _TaskFormState extends State<TaskForm> {
           children: [
             if (suggestion != null) _Said(suggestion.said),
             if (widget.notice case final notice?) Callout(text: notice),
-            if (_error case final error?) StatusLine((text: error, isError: true), key: _errorPlace),
+            if (_error case final error?) Inset(key: _errorPlace, child: StatusLine((text: error, isError: true))),
             if (suggestion == null)
-              ...essentials
+              _FieldCard(fields: essentials)
             else
-              Panel(
-                title: 'Here is what I understood',
-                description: suggestion.usedRules
-                    ? 'Read with basic rules, without AI. Check the details.'
-                    : 'Change anything before you save it.',
-                isGlass: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (index, field) in essentials.indexed) ...[
-                      if (index > 0) const SizedBox(height: 14),
-                      field,
-                    ],
-                  ],
+              CardGroup(
+                header: GroupHeader(
+                  'Here is what I understood',
+                  description: suggestion.usedRules
+                      ? 'Read with basic rules, without AI. Check the details.'
+                      : 'Change anything before you save it.',
+                  leading: const SkyIcon(Icons.auto_awesome_outlined),
                 ),
+                children: [_FieldCard(fields: essentials)],
               ),
             if (suggestion != null) _expected(suggestion.score),
-            if (_showsAll) ..._others(context),
+            if (_showsAll) _FieldCard(fields: _others(context)),
           ],
         ),
       ),
@@ -264,7 +258,6 @@ class _TaskFormState extends State<TaskForm> {
   }
 
   Widget _expected(double predicted) {
-    final p = Palette.of(context);
     final initial = widget.initial;
     final isStale =
         _dueAt != initial.dueAt ||
@@ -277,34 +270,28 @@ class _TaskFormState extends State<TaskForm> {
         : isStale
         ? 'You changed the details, so the score is worked out again when you save.'
         : priorityReason(dueAt: _dueAt, importance: _importance, minutes: _minutes, now: DateTime.now());
+    final level = 'Expected priority: ${PriorityLevel.of(score).label.toLowerCase()}';
+    final text = Theme.of(context).textTheme;
     return Semantics(
+      container: true,
       liveRegion: true,
-      child: Container(
+      label: '$level, ${score.round()} of 100. $reason',
+      excludeSemantics: true,
+      child: Surface(
         padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(color: p.goodSoft, borderRadius: BorderRadius.circular(26)),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
           children: [
-            ExcludeSemantics(
-              child: Text('${score.round()}', style: monoStyle(28, color: p.good)),
+            Row(
+              spacing: 12,
+              children: [
+                Expanded(child: Text(level, style: text.titleSmall!.copyWith(fontSize: 16))),
+                Text('${score.round()}', style: monoStyle(28)),
+              ],
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  text: 'Expected priority: ${PriorityLevel.of(score).label.toLowerCase()}. ',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                  children: [
-                    TextSpan(
-                      text: reason,
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                  ],
-                ),
-                semanticsLabel:
-                    'Expected priority: ${PriorityLevel.of(score).label.toLowerCase()}, ${score.round()} of 100. $reason',
-                style: TextStyle(color: p.good),
-              ),
-            ),
+            TickBar(value: score / 100, height: 18),
+            Text(reason, style: text.bodyMedium!.copyWith(color: Palette.of(context).ink2)),
           ],
         ),
       ),
@@ -339,7 +326,6 @@ class _TaskFormState extends State<TaskForm> {
                   : 'Due ${formatDateTime(_dueAt!)}${isDueFilled ? ', filled in by BMO' : ''}',
               child: InkWell(
                 onTap: _pickDue,
-                borderRadius: BorderRadius.circular(16),
                 child: InputDecorator(
                   isEmpty: _dueAt == null,
                   decoration: isDueFilled
@@ -367,7 +353,7 @@ class _TaskFormState extends State<TaskForm> {
         decoration: _decoration(
           'Length in minutes',
           isFilled: _minutes != null && _minutes == initial.estimatedMinutes,
-          helper: (_minutes ?? 0) < 60 ? null : formatMinutes(_minutes),
+          note: (_minutes ?? 0) < 60 ? null : formatMinutes(_minutes),
         ),
         style: monoStyle(15),
         keyboardType: TextInputType.number,
@@ -471,6 +457,38 @@ class _TaskFormState extends State<TaskForm> {
   }
 }
 
+class _FieldCard extends StatelessWidget {
+  const _FieldCard({required this.fields});
+  final List<Widget> fields;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    UnderlineInputBorder line(Color color, double width) => UnderlineInputBorder(
+      borderSide: BorderSide(color: color, width: width),
+    );
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+          filled: false,
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          contentPadding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          focusedBorder: line(p.ink, 2),
+          errorBorder: line(p.bad, 1),
+          focusedErrorBorder: line(p.bad, 2),
+        ),
+      ),
+      child: Surface.row(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: withDividers(fields, indent: 18)),
+      ),
+    );
+  }
+}
+
 class _Said extends StatelessWidget {
   const _Said(this.text);
   final String text;
@@ -479,7 +497,7 @@ class _Said extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     return Padding(
-      padding: const EdgeInsets.only(left: 34),
+      padding: const EdgeInsets.fromLTRB(48, 0, 4, 8),
       child: Align(
         alignment: Alignment.centerRight,
         child: Container(
@@ -521,23 +539,27 @@ class TagField extends StatelessWidget {
                 .where((t) => !used.contains(t.toLowerCase()) && t.toLowerCase() != typed)
                 .where((t) => t.toLowerCase().startsWith(typed))
                 .take(6);
-            return Wrap(
-              spacing: 6,
-              children: [
-                for (final tag in matches)
-                  ActionChip(
-                    label: Text('#$tag'),
-                    tooltip: 'Add tag $tag',
-                    onPressed: () {
-                      final before = controller.text.substring(0, cut);
-                      final text = '$before${before.isEmpty ? '' : ' '}$tag, ';
-                      controller.value = TextEditingValue(
-                        text: text,
-                        selection: TextSelection.collapsed(offset: text.length),
-                      );
-                    },
-                  ),
-              ],
+            if (matches.isEmpty) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
+              child: Wrap(
+                spacing: 6,
+                children: [
+                  for (final tag in matches)
+                    ActionChip(
+                      label: Text('#$tag'),
+                      tooltip: 'Add tag $tag',
+                      onPressed: () {
+                        final before = controller.text.substring(0, cut);
+                        final text = '$before${before.isEmpty ? '' : ' '}$tag, ';
+                        controller.value = TextEditingValue(
+                          text: text,
+                          selection: TextSelection.collapsed(offset: text.length),
+                        );
+                      },
+                    ),
+                ],
+              ),
             );
           },
         ),

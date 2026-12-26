@@ -9,6 +9,7 @@ import 'package:bmo/data/models.dart';
 import 'package:bmo/data/session.dart';
 import 'package:bmo/ui/app.dart';
 import 'package:bmo/ui/glow.dart';
+import 'package:bmo/ui/home_screen.dart';
 import 'package:bmo/ui/task_tile.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 
@@ -86,7 +87,8 @@ void main() {
   }
 
   Finder field(String label) => find.widgetWithText(TextField, label);
-  Finder page(String label) => find.descendant(of: find.byType(GlassBar), matching: find.text(label));
+  Finder page(String label) =>
+      find.descendant(of: find.byKey(const ValueKey('pages')), matching: find.byTooltip(label));
   final signIn = find.widgetWithText(FilledButton, 'Sign in');
 
   Future<void> openAll(WidgetTester tester) async {
@@ -172,7 +174,8 @@ void main() {
     await tap(tester, find.text('Read my task'));
     expect(find.text('Here is what I understood'), findsOneWidget);
     expect(find.text('call mum'), findsOneWidget);
-    expect(find.textContaining('Expected priority: medium. No due date'), findsOneWidget);
+    expect(find.text('Expected priority: medium'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Expected priority: medium, 40 of 100. No due date')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Filled in by BMO')), findsWidgets);
     expect(field('Tags, separated by commas'), findsNothing);
     await tap(tester, find.text('More fields'));
@@ -292,6 +295,117 @@ void main() {
     await tap(tester, find.widgetWithText(FilledButton, 'Apply'));
     expect(top('Apple'), lessThan(top('Zebra')));
     expect(dayTitles, findsNothing);
+    await stop(tester);
+  });
+
+  Json planOf(List<String> ids) => {
+    'recommendation': {
+      'notice': null,
+      'budgetMinutes': 240,
+      'items': [
+        for (final id in ids) {'task': server.tasks[id], 'rationale': 'Reason for $id'},
+      ],
+    },
+    'recommendationDue': false,
+    'weeklyReview': null,
+  };
+
+  testWidgets('Home puts the first open task of the plan forward and moves on once it is done', (tester) async {
+    server.tasks['a'] = taskJson('a', {'title': 'Lab report'});
+    server.tasks['b'] = taskJson('b', {'title': 'Essay'});
+    server.routes['GET /api/dashboard'] = (_) => planOf(['a', 'b']);
+    await start(tester);
+    expect(find.text('First today'), findsOneWidget);
+    expect(find.bySemanticsLabel('Open task “Lab report”'), findsOneWidget);
+    expect(find.descendant(of: find.byType(SkyCard), matching: find.text('Lab report')), findsOneWidget);
+    expect(find.descendant(of: find.byType(FocusCard), matching: find.text('Lab report')), findsNothing);
+    expect(find.descendant(of: find.byType(FocusCard), matching: find.text('Essay')), findsOneWidget);
+    await tap(tester, find.byTooltip('Mark “Lab report” as done'));
+    expect(find.text('Next today'), findsOneWidget);
+    expect(find.descendant(of: find.byType(SkyCard), matching: find.text('Essay')), findsOneWidget);
+    expect(find.descendant(of: find.byType(FocusCard), matching: find.text('Lab report')), findsOneWidget);
+    await tap(tester, find.byTooltip('Mark “Essay” as done'));
+    expect(find.text('Nothing on your list.'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('a group of tasks closes and opens again without losing its count', (tester) async {
+    final now = DateTime.now();
+    server.tasks['late'] = taskJson('late', {'title': 'Late', 'dueAt': isoTime(now.subtract(const Duration(days: 2)))});
+    server.tasks['done'] = taskJson('done', {
+      'title': 'Finished',
+      'isCompleted': true,
+      'completedAt': isoTime(now.subtract(const Duration(seconds: 1))),
+    });
+    await start(tester);
+    await tap(tester, page('Tasks'));
+    expect(find.text('1 of 2 done today'), findsOneWidget);
+    final title = find.byKey(const ValueKey('group Overdue'));
+    await tap(tester, title);
+    expect(find.text('Late'), findsNothing);
+    expect(find.text('Finished'), findsOneWidget);
+    expect(find.descendant(of: title, matching: find.textContaining('1')), findsOneWidget);
+    await tap(tester, title);
+    expect(find.text('Late'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('the completion rate adds the categories up', (tester) async {
+    server.routes['GET /api/insights/stats'] = (_) => {
+      'stats': {
+        'totals': {'completed': 4, 'previousCompleted': 5, 'deferred': 0, 'averageLeadHours': null},
+        'days': [
+          for (var day = 18; day <= 24; day += 1) {'date': '2026-12-$day', 'completed': 0},
+        ],
+        'categories': [
+          {'name': 'Academic', 'completed': 1, 'total': 4, 'rate': 0.25},
+          {'name': 'Personal', 'completed': 3, 'total': 4, 'rate': 0.75},
+        ],
+        'enoughHistory': true,
+      },
+    };
+    await start(tester);
+    await tap(tester, page('Insights'));
+    expect(find.text('4 of 8 finished or due'), findsOneWidget);
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('1 of 4'), findsOneWidget);
+    expect(find.text('1 fewer than the 7 days before'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('new reminders stay under New after the page marks them as read', (tester) async {
+    Json reminder(int id, String title, {required bool isRead}) => {
+      'id': '00000000-0000-4000-8000-00000000000$id',
+      'task': {'id': 't$id', 'title': title, 'dueAt': null, 'isCompleted': false},
+      'message': 'Soon',
+      'deliveredAt': '2026-12-24T0$id:00:00.000Z',
+      'readAt': isRead ? '2026-12-24T09:00:00.000Z' : null,
+      'channels': {'inApp': true, 'push': true, 'browser': false},
+    };
+    var isRead = false;
+    server.routes['GET /api/notifications'] = (_) => {
+      'notifications': [reminder(2, 'Fresh', isRead: isRead), reminder(1, 'Old', isRead: true)],
+      'unreadCount': isRead ? 0 : 1,
+      'hasMore': false,
+    };
+    await start(tester);
+    await tap(tester, find.byTooltip('Reminders, 1 unread'));
+    isRead = true;
+    await tester.pump(const Duration(minutes: 2));
+    await settle(tester);
+    double top(String text) => tester.getTopLeft(find.textContaining(text)).dy;
+    expect([top('New'), top('Fresh'), top('Earlier'), top('Old')], isSorted);
+    await stop(tester);
+  });
+
+  testWidgets('keyboard focus shows on the dark navigation', (tester) async {
+    await start(tester, size: const Size(1280, 800));
+    final item = find.descendant(of: page('Tasks'), matching: find.byType(InkWell));
+    final ink = tester.widget<InkWell>(item);
+    final bar = (tester.widget<DecoratedBox>(find.byKey(const ValueKey('pages'))).decoration as BoxDecoration).color!;
+    final focused = Color.alphaBlend(ink.focusColor ?? Theme.of(tester.element(item)).focusColor, bar);
+    double shade(Color color) => color.computeLuminance() + 0.05;
+    expect(shade(focused) / shade(bar), greaterThan(1.8));
     await stop(tester);
   });
 
@@ -526,6 +640,13 @@ void main() {
     }
   });
 }
+
+final isSorted = predicate<List<double>>((list) {
+  for (var i = 1; i < list.length; i += 1) {
+    if (list[i] <= list[i - 1]) return false;
+  }
+  return true;
+}, 'is in increasing order');
 
 bool _isHidden(Element element) {
   final box = element.renderObject! as RenderBox;

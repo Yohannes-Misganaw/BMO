@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -48,17 +46,17 @@ class GlowPainter extends CustomPainter {
   bool shouldRepaint(GlowPainter old) => old.base != base || !listEquals(old.glows, glows);
 }
 
-const _corner = Offset(0.95, 0);
-
 enum Tone {
   emerald([
     Color(0xFF0B7A3B),
     Color(0xFF0B7A3B),
     Color(0xFF063D1E),
   ], Glow(Offset(1, 0), Size(0.52, 0.5), Color(0xCC18C964))),
-  magenta([Color(0xFF8F14A6), Color(0xFF8F14A6), Color(0xFF3A0547)], Glow(_corner, Size(0.7, 0.55), Color(0xF2C02FD8))),
-  cobalt([Color(0xFF1B3ED1), Color(0xFF1B3ED1), Color(0xFF081A66)], Glow(_corner, Size(0.7, 0.55), Color(0xF25A82FF))),
-  night([Color(0xFF23262B), Color(0xFF0E0F12), Color(0xFF0E0F12)], Glow(_corner, Size(0.7, 0.55), Color(0x99789632)));
+  night([
+    Color(0xFF0E0F12),
+    Color(0xFF0E0F12),
+    Color(0xFF0E0F12),
+  ], Glow(Offset(1, 0), Size(0.7, 0.9), Color(0x42B9F53C)));
 
   const Tone(this.colors, this.glow);
   final List<Color> colors;
@@ -72,7 +70,7 @@ class ToneCard extends StatelessWidget {
     required this.child,
     this.onTap,
     this.padding = const EdgeInsets.all(18),
-    this.radius = 24,
+    this.radius = 28,
   });
   final Tone tone;
   final Widget child;
@@ -82,10 +80,7 @@ class ToneCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final border = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
-      side: const BorderSide(color: Color(0x47FFFFFF)),
-    );
+    final border = RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
     return Material(
       color: tone.colors.first,
       shape: border,
@@ -170,42 +165,83 @@ class SeaBackground extends StatelessWidget {
   );
 }
 
-class GlassBar extends StatelessWidget {
-  const GlassBar({super.key, required this.child, required this.radius, this.padding = const EdgeInsets.all(5)});
+const skyGradient = LinearGradient(
+  begin: Alignment(-0.4, -1),
+  end: Alignment(0.4, 1),
+  colors: [Color(0xFF0B2FAE), Color(0xFF1A49D6)],
+  stops: [0, 0.8],
+);
+
+class SkyCard extends StatelessWidget {
+  const SkyCard({super.key, required this.child, this.glowHeight = 110});
   final Widget child;
-  final double radius;
-  final EdgeInsets padding;
+  final double glowHeight;
 
   @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    final corners = BorderRadius.circular(radius);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: corners,
-        boxShadow: const [
-          BoxShadow(color: Color(0x330E0F12), blurRadius: 30, spreadRadius: -10, offset: Offset(0, 12)),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: corners,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: p.surface.withValues(alpha: 0.82),
-              borderRadius: corners,
-              border: Border.all(color: p.glassEdge),
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: Padding(padding: padding, child: child),
+  Widget build(BuildContext context) => Material(
+    color: skyGradient.colors.first,
+    borderRadius: BorderRadius.circular(30),
+    clipBehavior: Clip.antiAlias,
+    textStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Colors.white),
+    child: CustomPaint(
+      painter: const GlowPainter(base: skyGradient, glows: []),
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: glowHeight,
+            child: const CustomPaint(
+              painter: GlowPainter(
+                base: LinearGradient(colors: [Colors.transparent, Colors.transparent]),
+                glows: [
+                  Glow(Offset(1.06, 0.55), Size(0.5, 0.55), Color(0xFF4AA8EE)),
+                  Glow(Offset(1, 1), Size(0.62, 0.7), Color(0xFF3FD6A4)),
+                ],
+              ),
             ),
           ),
-        ),
+          Padding(padding: const EdgeInsets.all(20), child: child),
+        ],
       ),
-    );
-  }
+    ),
+  );
+}
+
+class SkyIcon extends StatelessWidget {
+  const SkyIcon(this.icon, {super.key});
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 42,
+    height: 42,
+    decoration: const BoxDecoration(gradient: skyGradient, shape: BoxShape.circle),
+    child: Icon(icon, size: 20, color: Colors.white),
+  );
+}
+
+class SkyPill extends StatelessWidget {
+  const SkyPill(this.label, {super.key});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+    decoration: BoxDecoration(color: const Color(0x4D0E0F12), borderRadius: BorderRadius.circular(99)),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        const Icon(Icons.auto_awesome_outlined, size: 14, color: Colors.white),
+        Flexible(
+          child: Text(label, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: Colors.white)),
+        ),
+      ],
+    ),
+  );
 }
 
 class Logo extends StatelessWidget {
@@ -250,11 +286,12 @@ class _LogoPainter extends CustomPainter {
 }
 
 class StackedBars extends StatelessWidget {
-  const StackedBars({super.key});
+  const StackedBars({super.key, this.width = 230});
+  final double width;
 
   @override
-  Widget build(BuildContext context) => const ExcludeSemantics(
-    child: CustomPaint(size: Size(230, 161), painter: _StackedBarsPainter()),
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: CustomPaint(size: Size(width, width * 0.7), painter: const _StackedBarsPainter()),
   );
 }
 

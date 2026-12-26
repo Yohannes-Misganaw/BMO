@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 
@@ -9,6 +8,7 @@ import '../format.dart';
 import 'account_screen.dart';
 import 'app.dart';
 import 'categories_page.dart';
+import 'charts.dart';
 import 'kit.dart';
 import 'plan_settings.dart';
 import 'reminder_settings.dart';
@@ -93,7 +93,7 @@ class _YouScreenState extends State<YouScreen> with LoadsWhenOnline {
           const Callout(
             text: 'This device has no working secure storage, so you will need to sign in again next time.',
           ),
-        StatusLine(_status),
+        if (_status != null) Inset(child: StatusLine(_status)),
         if (prefs != null) ...[
           _FocusTime(minutes: prefs['dailyFocusMinutes'] as int, onTap: () => _open(const PlanSettingsPage())),
           _Reminders(prefs: prefs, onChanged: _busy || !online ? null : _setChannels),
@@ -111,7 +111,7 @@ class _YouScreenState extends State<YouScreen> with LoadsWhenOnline {
         ),
         OutlinedButton.icon(
           onPressed: _leaving ? null : _signOut,
-          style: OutlinedButton.styleFrom(side: BorderSide(color: Palette.of(context).glassEdge)),
+          style: OutlinedButton.styleFrom(side: BorderSide.none, minimumSize: const Size(0, 56)),
           icon: const Icon(Icons.logout_rounded, size: 18),
           label: Text(_leaving ? 'Signing out…' : 'Sign out'),
         ),
@@ -129,32 +129,36 @@ class _Person extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     final text = Theme.of(context).textTheme;
-    return MergeSemantics(
-      child: Semantics(
-        button: true,
-        hint: 'Edit your profile',
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(44),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(color: p.glassEdge, shape: BoxShape.circle),
-                child: Avatar(user: user, size: 80),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(user.name, style: text.headlineMedium!.copyWith(fontSize: 28)),
-                    const SizedBox(height: 6),
-                    Text(user.email, style: text.bodyMedium!.copyWith(color: p.ink2)),
-                  ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
+      child: MergeSemantics(
+        child: Semantics(
+          button: true,
+          hint: 'Edit your profile',
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(36),
+            child: Row(
+              spacing: 14,
+              children: [
+                Avatar(user: user, size: 60),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(user.name, style: text.headlineMedium!.copyWith(fontSize: 26)),
+                      Text(user.email, style: text.bodySmall),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(color: p.surface, shape: BoxShape.circle),
+                  child: const Icon(Icons.edit_outlined, size: 20),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -167,65 +171,30 @@ class _FocusTime extends StatelessWidget {
   final int minutes;
   final VoidCallback onTap;
 
-  static const _minBlocks = 8;
+  static const _fullDay = 8 * 60;
 
   @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    final blocks = max(_minBlocks, (minutes / 60).ceil());
-    return Material(
-      color: p.surface,
-      borderRadius: BorderRadius.circular(26),
-      clipBehavior: Clip.antiAlias,
-      child: MergeSemantics(
-        child: Semantics(
-          button: true,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    spacing: 12,
-                    children: [
-                      Text('Focus time', style: Theme.of(context).textTheme.titleSmall),
-                      Text('${formatMinutes(minutes)} a day', style: monoStyle(15)),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    spacing: blocks > 12 ? 2 : 5,
-                    children: [
-                      for (var i = 0; i < blocks; i += 1)
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: SizedBox(
-                              height: 24,
-                              child: ColoredBox(
-                                color: p.fill,
-                                child: FractionallySizedBox(
-                                  alignment: Alignment.centerLeft,
-                                  widthFactor: (minutes / 60 - i).clamp(0, 1).toDouble(),
-                                  child: ColoredBox(color: p.good),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      button: true,
+      child: Surface(
+        onTap: onTap,
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            TitleLine(
+              title: Text('Focus time', style: Theme.of(context).textTheme.titleSmall),
+              note: '${formatMinutes(minutes)} a day',
+              noteStyle: monoStyle(14),
             ),
-          ),
+            TickBar(value: minutes / _fullDay, height: 22),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _Reminders extends StatelessWidget {
@@ -239,10 +208,8 @@ class _Reminders extends StatelessWidget {
     final hours =
         '${clockName(context, prefs['windowStart'] as String)} to ${clockName(context, prefs['windowEnd'] as String)}, '
         'up to ${prefs['maxDailyReminders']} a day';
-    return Material(
-      color: Palette.of(context).surface,
-      borderRadius: BorderRadius.circular(26),
-      clipBehavior: Clip.antiAlias,
+    return Surface(
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         children: [
           SwitchListTile(
@@ -251,6 +218,7 @@ class _Reminders extends StatelessWidget {
             value: channels.push,
             onChanged: onChanged == null ? null : (on) => onChanged!(channels.copyWith(push: on), asksPermission: on),
           ),
+          const Divider(indent: 16, endIndent: 16),
           SwitchListTile(
             title: const Text('Reminders in the app'),
             subtitle: const Text('Listed under the bell on Home'),
@@ -271,23 +239,24 @@ class _Links extends StatelessWidget {
   final void Function(Widget page) onOpen;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Palette.of(context).surface,
-    borderRadius: BorderRadius.circular(26),
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        for (final (index, (icon, label, page)) in links.indexed) ...[
-          if (index > 0) const Divider(indent: 18, endIndent: 18),
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 18),
-            leading: Icon(icon, size: 21),
+  Widget build(BuildContext context) => CardGroup(
+    children: [
+      for (final (icon, label, page) in links)
+        Surface.row(
+          child: ListTile(
+            contentPadding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
+            horizontalTitleGap: 12,
+            leading: Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(color: Palette.of(context).fill, shape: BoxShape.circle),
+              child: Icon(icon, size: 19),
+            ),
             title: Text(label),
-            trailing: const Icon(Icons.arrow_forward_rounded, size: 19),
+            trailing: Icon(Icons.chevron_right_rounded, size: 21, color: Palette.of(context).ink2),
             onTap: () => onOpen(page),
           ),
-        ],
-      ],
-    ),
+        ),
+    ],
   );
 }

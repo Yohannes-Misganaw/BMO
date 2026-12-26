@@ -15,8 +15,8 @@ import '../data/models.dart';
 import '../data/session.dart';
 import '../format.dart';
 import 'app.dart';
+import 'glow.dart';
 import 'kit.dart';
-import 'theme.dart';
 
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
@@ -106,14 +106,17 @@ class _AvatarState extends State<Avatar> {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: CircleAvatar(
-      radius: widget.size / 2,
-      foregroundImage: _picture == null ? null : MemoryImage(_picture!),
-      backgroundColor: Palette.of(context).violetSoft,
-      child: Text(
-        widget.user.initials,
-        textScaler: TextScaler.noScaling,
-        style: TextStyle(fontSize: widget.size * 0.32, fontWeight: FontWeight.w600, color: Palette.of(context).ink),
+    child: DecoratedBox(
+      decoration: const BoxDecoration(gradient: skyGradient, shape: BoxShape.circle),
+      child: CircleAvatar(
+        radius: widget.size / 2,
+        foregroundImage: _picture == null ? null : MemoryImage(_picture!),
+        backgroundColor: Colors.transparent,
+        child: Text(
+          widget.user.initials,
+          textScaler: TextScaler.noScaling,
+          style: TextStyle(fontSize: widget.size * 0.32, fontWeight: FontWeight.w600, color: Colors.white),
+        ),
       ),
     ),
   );

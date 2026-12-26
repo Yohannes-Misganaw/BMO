@@ -5,39 +5,51 @@ import 'glow.dart';
 import 'theme.dart';
 
 const contentWidth = 760.0;
+const pageEdge = 8.0;
 
 class PageBody extends StatelessWidget {
-  const PageBody({super.key, required this.children, this.maxWidth = contentWidth, this.gap = 14});
+  const PageBody({super.key, required this.children, this.maxWidth = contentWidth, this.edge = pageEdge, this.gap = 6});
   final List<Widget> children;
   final double maxWidth;
+  final double edge;
   final double gap;
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: EdgeInsets.only(top: 10, bottom: 24 + MediaQuery.paddingOf(context).bottom),
+    padding: EdgeInsets.only(top: 6, bottom: 24 + MediaQuery.paddingOf(context).bottom),
     child: Centered(
       maxWidth: maxWidth,
+      edge: edge,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: gap, children: children),
     ),
   );
 }
 
 class Centered extends StatelessWidget {
-  const Centered({super.key, required this.child, this.maxWidth = contentWidth});
+  const Centered({super.key, required this.child, this.maxWidth = contentWidth, this.edge = pageEdge});
   final Widget child;
   final double maxWidth;
+  final double edge;
 
   @override
   Widget build(BuildContext context) => Center(
     heightFactor: 1,
     child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth + 36),
+      constraints: BoxConstraints(maxWidth: maxWidth + 2 * edge),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
+        padding: EdgeInsets.symmetric(horizontal: edge),
         child: SizedBox(width: double.infinity, child: child),
       ),
     ),
   );
+}
+
+class Inset extends StatelessWidget {
+  const Inset({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 6), child: child);
 }
 
 class PageTitle extends StatelessWidget {
@@ -46,16 +58,198 @@ class PageTitle extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    alignment: WrapAlignment.spaceBetween,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    spacing: 12,
-    runSpacing: 8,
-    children: [
-      Semantics(header: true, child: Text(text, style: Theme.of(context).textTheme.headlineLarge)),
-      if (actions.isNotEmpty) Wrap(spacing: 8, children: actions),
-    ],
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 4, 2, 6),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      runSpacing: 8,
+      children: [
+        Semantics(header: true, child: Text(text, style: Theme.of(context).textTheme.headlineLarge)),
+        if (actions.isNotEmpty) Wrap(spacing: 8, children: actions),
+      ],
+    ),
   );
+}
+
+class BottomFade extends StatelessWidget {
+  const BottomFade({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ground = Palette.of(context).ground;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [ground.withValues(alpha: 0), ground.withValues(alpha: 0.94)],
+                  stops: const [0, 0.55],
+                ),
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+class GroupHeader extends StatelessWidget {
+  const GroupHeader(this.title, {super.key, this.count, this.description, this.leading, this.trailing, this.color});
+  final String title;
+  final int? count;
+  final String? description;
+  final Widget? leading;
+  final Widget? trailing;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 8),
+      child: Row(
+        children: [
+          if (leading case final leading?) Padding(padding: const EdgeInsets.only(right: 12), child: leading),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text.rich(
+                    TextSpan(
+                      text: title,
+                      children: [
+                        if (count case final count?)
+                          TextSpan(
+                            text: '  $count',
+                            style: monoStyle(13, color: color ?? p.ink2),
+                          ),
+                      ],
+                    ),
+                    style: text.titleSmall!.copyWith(fontSize: 16, color: color),
+                  ),
+                ),
+                if (description case final description?) Text(description, style: text.bodySmall),
+              ],
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+class CardGroup extends StatelessWidget {
+  const CardGroup({super.key, this.header, required this.children});
+  final Widget? header;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(4),
+    decoration: groupDecoration(context),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [?header, ...children]),
+  );
+}
+
+BoxDecoration groupDecoration(BuildContext context) =>
+    BoxDecoration(color: Palette.of(context).fill, borderRadius: BorderRadius.circular(28));
+
+class Surface extends StatelessWidget {
+  const Surface({super.key, required this.child, this.radius = 28, this.padding = EdgeInsets.zero, this.onTap});
+  const Surface.row({super.key, required this.child, this.padding = EdgeInsets.zero, this.onTap}) : radius = 24;
+  final Widget child;
+  final double radius;
+  final EdgeInsets padding;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Padding(padding: padding, child: child);
+    return Material(
+      color: Palette.of(context).surface,
+      borderRadius: BorderRadius.circular(radius),
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
+    );
+  }
+}
+
+class CardRow extends StatelessWidget {
+  const CardRow({super.key, required this.label, required this.child});
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = Text(label, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Palette.of(context).ink2));
+    return MergeSemantics(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 46),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: hasLargeText(context)
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, child])
+              : Row(
+                  spacing: 16,
+                  children: [
+                    name,
+                    Expanded(
+                      child: Align(alignment: Alignment.centerRight, child: child),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+List<Widget> withDividers(List<Widget> children, {double indent = 0}) => [
+  for (final (index, child) in children.indexed) ...[if (index > 0) Divider(indent: indent, endIndent: indent), child],
+];
+
+bool hasLargeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(10) > 14;
+
+class TitleLine extends StatelessWidget {
+  const TitleLine({super.key, required this.title, required this.note, this.noteStyle, this.noteLabel});
+  final Widget title;
+  final String? note;
+  final TextStyle? noteStyle;
+  final String? noteLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final note = this.note;
+    if (note == null) return title;
+    final side = Text(
+      note,
+      semanticsLabel: noteLabel,
+      style: noteStyle ?? monoStyle(13, color: Palette.of(context).ink2),
+    );
+    return hasLargeText(context)
+        ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [title, side])
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Expanded(child: title),
+              Padding(padding: const EdgeInsets.only(top: 1), child: side),
+            ],
+          );
+  }
 }
 
 class SubPage extends StatelessWidget {
@@ -81,13 +275,13 @@ class SubPage extends StatelessWidget {
       backgroundColor: Colors.transparent,
       extendBody: true,
       bottomNavigationBar: switch (bottom) {
-        final bottom? => SafeArea(
-          minimum: const EdgeInsets.only(bottom: 16),
-          child: Centered(
-            maxWidth: maxWidth,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: GlassBar(radius: 32, child: bottom),
+        final bottom? => BottomFade(
+          child: SafeArea(
+            minimum: const EdgeInsets.only(bottom: 16),
+            child: Centered(
+              maxWidth: maxWidth,
+              edge: 12,
+              child: Padding(padding: const EdgeInsets.only(top: 20), child: bottom),
             ),
           ),
         ),
@@ -100,7 +294,7 @@ class SubPage extends StatelessWidget {
             Centered(
               maxWidth: maxWidth,
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
                 child: Row(
                   children: [
                     leading ??
@@ -225,57 +419,43 @@ class Tag extends StatelessWidget {
 }
 
 class Panel extends StatelessWidget {
-  const Panel({
-    super.key,
-    required this.title,
-    this.description,
-    this.trailing,
-    this.isGlass = false,
-    required this.child,
-  });
+  const Panel({super.key, required this.title, this.description, this.trailing, required this.child});
   final String title;
   final String? description;
   final Widget? trailing;
-  final bool isGlass;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.of(context);
     final text = Theme.of(context).textTheme;
-    return Material(
-      color: isGlass ? p.glass : p.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(26),
-        side: isGlass ? BorderSide(color: p.glassEdge) : BorderSide.none,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 6,
-              children: [
-                Semantics(header: true, child: Text(title, style: text.titleLarge!.copyWith(fontSize: 18))),
-                ?trailing,
-              ],
-            ),
-            if (description case final description?) ...[
-              const SizedBox(height: 2),
-              Text(description, style: text.bodySmall),
+    return Surface(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 6,
+            children: [
+              Semantics(header: true, child: Text(title, style: text.titleSmall!.copyWith(fontSize: 16))),
+              ?trailing,
             ],
-            const SizedBox(height: 12),
-            child,
+          ),
+          if (description case final description?) ...[
+            const SizedBox(height: 2),
+            Text(description, style: text.bodySmall),
           ],
-        ),
+          const SizedBox(height: 12),
+          child,
+        ],
       ),
     );
   }
 }
+
+const tallButton = ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(0, 56)));
 
 Future<T?> openPage<T>(BuildContext context, Widget page) =>
     Navigator.push(context, MaterialPageRoute<T>(builder: (_) => page));
@@ -326,7 +506,7 @@ class Callout extends StatelessWidget {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: p.warnSoft, borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: p.warnSoft, borderRadius: BorderRadius.circular(28)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -11,6 +11,7 @@ import '../data/reasons.dart';
 import '../data/store.dart';
 import '../format.dart';
 import 'app.dart';
+import 'charts.dart';
 import 'glow.dart';
 import 'kit.dart';
 import 'task_actions.dart';
@@ -83,7 +84,9 @@ class _TaskScreenState extends State<TaskScreen> {
     final task = StoreScope.of(context).tasks[widget.id];
     if (task == null) {
       return const SubPage(
-        child: PageBody(children: [Text('This task is no longer here. It may have been deleted on another device.')]),
+        child: PageBody(
+          children: [Inset(child: Text('This task is no longer here. It may have been deleted on another device.'))],
+        ),
       );
     }
     final p = Palette.of(context);
@@ -103,20 +106,22 @@ class _TaskScreenState extends State<TaskScreen> {
         width: double.infinity,
         child: FilledButton(
           onPressed: () => _finish(task),
+          style: tallButton,
           child: Text(task.isCompleted ? 'Mark as not done' : 'Mark as done'),
         ),
       ),
       child: PageBody(
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              task.title,
-              style: Theme.of(context).textTheme.headlineMedium!
-                  .copyWith(decoration: task.isCompleted ? TextDecoration.lineThrough : null),
+          Inset(
+            child: Semantics(
+              header: true,
+              child: Text(
+                task.title,
+                style: Theme.of(context).textTheme.headlineMedium!
+                    .copyWith(decoration: task.isCompleted ? TextDecoration.lineThrough : null),
+              ),
             ),
           ),
-          _Facts(task: task, now: _now),
           if (_recheck case final reason? when !task.isCompleted)
             Recheck(
               task: task,
@@ -134,6 +139,7 @@ class _TaskScreenState extends State<TaskScreen> {
                   ? null
                   : () => setState(() => _recheck = 'Let BMO suggest a category and importance for this task?'),
             ),
+          _Facts(task: task, now: _now),
           if (description.isNotEmpty) Panel(title: 'Notes', child: SelectableText(description)),
           TaskSteps(task: task),
           if (!task.isCompleted && task.dueAt != null)
@@ -157,32 +163,63 @@ class _Facts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    final text = Theme.of(context).textTheme.bodyMedium!.copyWith(color: p.ink2);
-    final mono = monoStyle(14, color: p.ink2);
+    final text = Theme.of(context).textTheme.titleSmall!;
+    final mono = monoStyle(14);
     final isLate = task.isLate(now);
-    return Wrap(
-      spacing: 12,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (!task.isCompleted) PriorityBadge(task.priorityScore),
-        if (task.isCompleted && task.completedAt != null)
-          Text('Finished ${formatShortDue(task.completedAt!, now)}', style: text)
-        else if (task.dueAt case final due?)
-          Text(
-            '${isLate ? 'Overdue · ' : ''}${formatShortDue(due, now)}',
-            semanticsLabel: '${isLate ? 'Overdue since' : 'Due'} ${formatDateTime(due)}',
-            style: isLate ? monoStyle(14, color: p.bad, weight: FontWeight.w500) : mono,
+    return Surface(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: withDividers([
+          if (task.isCompleted && task.completedAt != null)
+            CardRow(
+              label: 'Finished',
+              child: Text(formatShortDue(task.completedAt!, now), style: mono),
+            )
+          else if (task.dueAt case final due?)
+            CardRow(
+              label: isLate ? 'Overdue since' : 'Due',
+              child: Text(
+                formatShortDue(due, now),
+                semanticsLabel: formatDateTime(due),
+                style: isLate ? monoStyle(14, color: p.bad, weight: FontWeight.w500) : mono,
+              ),
+            ),
+          if (formatMinutes(task.estimatedMinutes) case final length?)
+            CardRow(
+              label: 'Length',
+              child: Text(length, style: mono),
+            ),
+          CardRow(
+            label: 'Category',
+            child: Text(task.categoryName, textAlign: TextAlign.end, style: text),
           ),
-        Text(task.categoryName, style: text),
-        if (formatMinutes(task.estimatedMinutes) case final length?) Text(length, style: mono),
-        if (recurrenceLabel(task.recurrence) case final repeat?) Text(repeat, style: text),
-        for (final tag in task.tags) Text('#$tag', style: text.copyWith(color: p.info)),
-        if (task.aiPending) Text('AI details to follow', style: text.copyWith(color: p.good)),
-      ],
+          if (recurrenceLabel(task.recurrence) case final repeat?)
+            CardRow(
+              label: 'Repeats',
+              child: Text(repeat, textAlign: TextAlign.end, style: text),
+            ),
+          if (task.tags.isNotEmpty)
+            CardRow(
+              label: 'Tags',
+              child: Wrap(
+                spacing: 10,
+                alignment: WrapAlignment.end,
+                children: [for (final tag in task.tags) Text('#$tag', style: text.copyWith(color: p.info))],
+              ),
+            ),
+          if (task.aiPending)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text('AI details to follow', style: text.copyWith(color: p.good)),
+            ),
+        ]),
+      ),
     );
   }
 }
+
+const _lime = Color(0xFFB9F53C);
 
 class _PriorityCard extends StatelessWidget {
   const _PriorityCard({required this.task, required this.now, required this.onRecheck});
@@ -192,40 +229,32 @@ class _PriorityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final score = task.priorityScore.round();
     return ToneCard(
       tone: Tone.night,
-      radius: 26,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          MergeSemantics(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: Text('Priority', style: text.titleSmall!.copyWith(color: Colors.white)),
-                ),
-                Text(
-                  '$score',
-                  semanticsLabel: '$score of 100',
-                  style: monoStyle(32, color: Colors.white),
-                ),
-              ],
-            ),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            children: [
+              Text('Priority', style: Theme.of(context).textTheme.titleSmall!.copyWith(color: Colors.white)),
+              PriorityBadge(task.priorityScore),
+            ],
           ),
-          const SizedBox(height: 8),
-          ExcludeSemantics(
-            child: LinearProgressIndicator(
-              value: score / 100,
-              minHeight: 10,
-              borderRadius: BorderRadius.circular(5),
-              color: const Color(0xFFB9F53C),
-              backgroundColor: const Color(0x4DFFFFFF),
-            ),
+          const SizedBox(height: 4),
+          TickGauge(
+            value: score / 100,
+            label: '$score',
+            unit: '/100',
+            semanticsLabel: '$score of 100',
+            color: _lime,
+            track: const Color(0x33FFFFFF),
+            ink: Colors.white,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Text(
             task.priorityOverridden
                 ? 'You chose this priority, so BMO leaves it alone.'
@@ -235,13 +264,13 @@ class _PriorityCard extends StatelessWidget {
                     minutes: task.estimatedMinutes,
                     now: now,
                   ),
+            textAlign: TextAlign.center,
           ),
           if (onRecheck != null)
-            Align(
-              alignment: Alignment.centerLeft,
+            Center(
               child: TextButton.icon(
                 onPressed: onRecheck,
-                style: TextButton.styleFrom(foregroundColor: const Color(0xFFB9F53C), padding: EdgeInsets.zero),
+                style: TextButton.styleFrom(foregroundColor: _lime),
                 icon: const Icon(Icons.auto_awesome_outlined, size: 18),
                 label: const Text('Ask AI again'),
               ),
@@ -309,20 +338,23 @@ class _TaskRemindersState extends State<TaskReminders> with LoadsWhenOnline {
       _ when overdue => ('No more reminders', 'The deadline has passed.'),
       _ => ('No reminders yet', 'They are planned within two weeks of the deadline.'),
     };
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(color: p.infoSoft, borderRadius: BorderRadius.circular(26)),
+    return Surface(
+      padding: const EdgeInsets.all(14),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
         children: [
-          Icon(Icons.notifications_none_rounded, size: 20, color: p.info),
-          const SizedBox(width: 12),
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(color: p.infoSoft, shape: BoxShape.circle),
+            child: Icon(Icons.notifications_none_rounded, size: 21, color: p.info),
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Theme.of(context).textTheme.titleSmall!.copyWith(color: p.info)),
-                Text(text),
+                Text(title, style: Theme.of(context).textTheme.titleSmall),
+                Text(text, style: Theme.of(context).textTheme.bodySmall),
               ],
             ),
           ),
@@ -391,6 +423,7 @@ class _TaskStepsState extends State<TaskSteps> {
             ),
       child: Column(
         children: [
+          if (steps.isNotEmpty) ...[TickBar(value: done / steps.length), const SizedBox(height: 6)],
           for (final (index, step) in steps.indexed)
             Row(
               children: [
