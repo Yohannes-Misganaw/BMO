@@ -110,7 +110,7 @@ class _TasksScreenState extends State<TasksScreen> {
       final hasTitle = group.label.isNotEmpty;
       final isOpen = !hasTitle || !_closed.contains(group.label);
       if (isOpen) listed += group.tasks.length;
-      if (left <= 0) continue;
+      if (isOpen && left <= 0) continue;
       if (hasTitle) left -= 1;
       final tasks = isOpen ? group.tasks.take(left).toList() : const <Task>[];
       left -= tasks.length;

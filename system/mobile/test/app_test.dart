@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:bmo/data/api.dart';
@@ -388,9 +389,14 @@ void main() {
       'unreadCount': isRead ? 0 : 1,
       'hasMore': false,
     };
+    server.routes['POST /api/notifications/read'] = (body) {
+      expect(body['ids'], ['00000000-0000-4000-8000-000000000002']);
+      isRead = true;
+      return const {};
+    };
     await start(tester);
     await tap(tester, find.byTooltip('Reminders, 1 unread'));
-    isRead = true;
+    expect(isRead, isTrue);
     await tester.pump(const Duration(minutes: 2));
     await settle(tester);
     double top(String text) => tester.getTopLeft(find.textContaining(text)).dy;
@@ -400,12 +406,29 @@ void main() {
 
   testWidgets('keyboard focus shows on the dark navigation', (tester) async {
     await start(tester, size: const Size(1280, 800));
-    final item = find.descendant(of: page('Tasks'), matching: find.byType(InkWell));
-    final ink = tester.widget<InkWell>(item);
+    final item = page('Tasks');
+    final icon = tester.element(find.descendant(of: item, matching: find.byType(Icon)));
+    for (var i = 0; i < 30 && !Focus.of(icon).hasPrimaryFocus; i += 1) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(Focus.of(icon).hasPrimaryFocus, isTrue);
+    await settle(tester);
+
     final bar = (tester.widget<DecoratedBox>(find.byKey(const ValueKey('pages'))).decoration as BoxDecoration).color!;
-    final focused = Color.alphaBlend(ink.focusColor ?? Theme.of(tester.element(item)).focusColor, bar);
     double shade(Color color) => color.computeLuminance() + 0.05;
-    expect(shade(focused) / shade(bar), greaterThan(1.8));
+    expect(
+      Material.of(icon),
+      paints..something((method, arguments) {
+        if (method != #drawRect && method != #drawRRect) return false;
+        final painted = Color.alphaBlend((arguments.last as Paint).color, bar);
+        return shade(painted) / shade(bar) > 1.8;
+      }),
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(find.widgetWithText(ChoiceChip, 'All open'), findsOneWidget);
     await stop(tester);
   });
 
@@ -416,6 +439,29 @@ void main() {
     await start(tester);
     await tap(tester, page('Tasks'));
     expect(find.text('Showing the first 99 of 100 tasks'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('a closed group can be opened again after a long list is cut short', (tester) async {
+    for (var i = 0; i < 99; i += 1) {
+      server.tasks['t$i'] = taskJson('t$i', {'dueAt': isoTime(DateTime.now().subtract(Duration(days: 2, minutes: i)))});
+    }
+    server.tasks['done'] = taskJson('done', {
+      'title': 'Finished',
+      'isCompleted': true,
+      'completedAt': isoTime(DateTime.now()),
+    });
+    await start(tester);
+    await tap(tester, page('Tasks'));
+    await tap(tester, find.text('Show more'));
+    final title = find.byKey(const ValueKey('group Done today'));
+    await tap(tester, title);
+    expect(find.text('Finished'), findsNothing);
+    await tap(tester, find.widgetWithText(ChoiceChip, 'All open'));
+    await tap(tester, find.widgetWithText(ChoiceChip, 'Today'));
+    await tap(tester, title);
+    await tap(tester, find.text('Show more'));
+    await tap(tester, find.text('Finished'));
     await stop(tester);
   });
 

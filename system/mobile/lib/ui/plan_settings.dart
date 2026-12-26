@@ -181,7 +181,7 @@ class _PlanSettingsState extends State<PlanSettings> {
         ),
         const SizedBox(height: 6),
         FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Save')),
-        Inset(child: StatusLine(_status)),
+        if (_status != null) Inset(child: StatusLine(_status)),
       ],
     );
   }
