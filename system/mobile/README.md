@@ -1,4 +1,4 @@
-# TaPS phone and desktop app
+# BMO phone and desktop app
 
 Flutter client for Android, iOS, Windows, macOS and Linux.
 

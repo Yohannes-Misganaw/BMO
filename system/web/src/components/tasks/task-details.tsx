@@ -33,7 +33,7 @@ function Priority({ task, now }: { task: Task; now: number }) {
       </div>
       <p className="text-sm text-ink-2">
         {task.priorityOverridden
-          ? "You set this yourself, so TaPS leaves it alone."
+          ? "You set this yourself, so BMO leaves it alone."
           : priorityReasons(task, now)
               .map((reason) => reason.text)
               .join(" ")}
@@ -86,7 +86,7 @@ export function TaskDetails({
     if (!Object.keys(fields).length) return;
     await edit({ type: "task.update", taskId: task.id, fields, seen });
     if (!task.isCompleted && RECHECK_FIELDS.some((name) => name in fields)) {
-      setRecheck("The task changed. Should TaPS check its category and priority again?");
+      setRecheck("The task changed. Should BMO check its category and priority again?");
     }
   }
 
@@ -163,7 +163,7 @@ export function TaskDetails({
                 <button
                   type="button"
                   className={suggestionButton}
-                  onClick={() => setRecheck("Let TaPS suggest a category and importance for this task?")}
+                  onClick={() => setRecheck("Let BMO suggest a category and importance for this task?")}
                 >
                   <Sparkles size={16} aria-hidden className="shrink-0" />
                   Ask AI to check category and priority

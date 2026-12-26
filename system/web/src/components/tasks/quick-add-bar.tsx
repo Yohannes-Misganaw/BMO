@@ -29,7 +29,7 @@ export function QuickAddBar({ entry }: { entry: TaskEntry }) {
       {entry.offerQueue ? (
         <div role="alert" className="rounded-md bg-amber-soft px-5 py-4">
           <p>
-            {entry.online ? "The AI service is not available right now." : "You are offline, so AI cannot read this yet."} TaPS can save it as
+            {entry.online ? "The AI service is not available right now." : "You are offline, so AI cannot read this yet."} BMO can save it as
             written and fill in the date, category and priority later.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">

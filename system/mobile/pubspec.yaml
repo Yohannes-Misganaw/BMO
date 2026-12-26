@@ -1,5 +1,5 @@
-name: taps
-description: "Client for TaPS, the AI-powered task prioritization system."
+name: bmo
+description: "Client for BMO, the AI-powered task prioritization system."
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -37,8 +37,6 @@ flutter:
   fonts:
     - family: Urbanist
       fonts:
-        - asset: assets/fonts/Urbanist-Light.ttf
-          weight: 300
         - asset: assets/fonts/Urbanist-Regular.ttf
           weight: 400
         - asset: assets/fonts/Urbanist-Medium.ttf

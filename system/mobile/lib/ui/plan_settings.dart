@@ -128,14 +128,14 @@ class _PlanSettingsState extends State<PlanSettings> {
   Widget build(BuildContext context) {
     final prefs = _prefs;
     if (prefs == null) {
-      return _status == null ? const Text('Loading settings…') : StatusLine(_status);
+      return _status == null ? const Inset(child: Text('Loading settings…')) : Inset(child: StatusLine(_status));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Panel(
           title: 'Daily plan',
-          description: 'TaPS picks the tasks that fit into your focus time.',
+          description: 'BMO picks the tasks that fit into your focus time.',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -154,7 +154,7 @@ class _PlanSettingsState extends State<PlanSettings> {
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 6),
         Panel(
           title: 'Weekly review',
           description: 'A look back at your week, under Insights.',
@@ -179,9 +179,9 @@ class _PlanSettingsState extends State<PlanSettings> {
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 6),
         FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Save')),
-        StatusLine(_status),
+        if (_status != null) Inset(child: StatusLine(_status)),
       ],
     );
   }

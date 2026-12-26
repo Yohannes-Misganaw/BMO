@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -7,27 +8,13 @@ import '../data/models.dart';
 import '../data/views.dart';
 import '../format.dart';
 import 'app.dart';
+import 'charts.dart';
 import 'home_screen.dart';
 import 'kit.dart';
 import 'task_tile.dart';
 import 'theme.dart';
 
-sealed class _Row {
-  const _Row();
-}
-
-class _GroupRow extends _Row {
-  const _GroupRow(this.label, this.count, {required this.isLate});
-  final String label;
-  final int count;
-  final bool isLate;
-}
-
-class _TaskRow extends _Row {
-  const _TaskRow(this.task, {this.showsTimeOnly = false});
-  final Task task;
-  final bool showsTimeOnly;
-}
+typedef _Group = ({String label, bool isLate, bool showsTimeOnly, List<Task> tasks});
 
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key, required this.view});
@@ -44,6 +31,7 @@ class _TasksScreenState extends State<TasksScreen> {
   Filters _filters = const Filters();
   int _limit = _page;
   bool _isSearching = false;
+  final _closed = <String>{};
   DateTime _now = DateTime.now();
   late final Timer _clock;
 
@@ -107,24 +95,30 @@ class _TasksScreenState extends State<TasksScreen> {
     final narrowed = _search.text.trim().isNotEmpty || _filters.active > 0;
     final done = view == TaskView.today && !narrowed ? doneToday(store.tasks.values, timezone, _now) : const <Task>[];
     final isOrdered = _search.text.trim().isNotEmpty || _filters.sort != null;
-    final groups = isOrdered
-        ? [(label: '', isLate: false, tasks: shown)]
-        : groupTasks(shown, view: view, timezone: timezone, now: _now);
-    final rows = <_Row>[
-      for (final group in groups) ...[
-        if (group.label.isNotEmpty) _GroupRow(group.label, group.tasks.length, isLate: group.isLate),
-        for (final task in group.tasks) _TaskRow(task, showsTimeOnly: group.label.isNotEmpty && !group.isLate),
-      ],
-      if (done.isNotEmpty) _GroupRow('Done today', done.length, isLate: false),
-      for (final task in done) _TaskRow(task),
-    ];
-    final visible = rows.take(_limit).toList();
-    final total = shown.length + done.length;
-    final showing = visible.whereType<_TaskRow>().length;
-    final keys = {
-      for (final (index, row) in visible.indexed)
-        if (row is _TaskRow) ValueKey(row.task.id): index,
-    };
+    final groups = <_Group>[
+      if (isOrdered)
+        (label: '', isLate: false, showsTimeOnly: false, tasks: shown)
+      else
+        for (final (:label, :isLate, :tasks) in groupTasks(shown, view: view, timezone: timezone, now: _now))
+          (label: label, isLate: isLate, showsTimeOnly: label.isNotEmpty && !isLate, tasks: tasks),
+      if (done.isNotEmpty) (label: 'Done today', isLate: false, showsTimeOnly: false, tasks: done),
+    ].where((g) => g.tasks.isNotEmpty).toList();
+    var left = _limit;
+    var (listed, showing) = (0, 0);
+    final lists = <Widget>[];
+    for (final group in groups) {
+      final hasTitle = group.label.isNotEmpty;
+      final isOpen = !hasTitle || !_closed.contains(group.label);
+      if (isOpen) listed += group.tasks.length;
+      if (isOpen && left <= 0) continue;
+      if (hasTitle) left -= 1;
+      final tasks = isOpen ? group.tasks.take(left).toList() : const <Task>[];
+      left -= tasks.length;
+      showing += tasks.length;
+      lists.add(_list(group, tasks, isOpen: isOpen));
+    }
+    final isCut = showing < listed;
+    final toDo = shown.length + done.length;
     return CustomScrollView(
       controller: _scroll,
       slivers: [
@@ -146,7 +140,7 @@ class _TasksScreenState extends State<TasksScreen> {
               ),
             ],
           ),
-          top: 10,
+          top: 6,
         ),
         if (_isSearching)
           _box(
@@ -160,16 +154,17 @@ class _TasksScreenState extends State<TasksScreen> {
                 prefixIcon: Icon(Icons.search_rounded),
               ),
             ),
-            top: 12,
+            top: 4,
           ),
         SliverToBoxAdapter(
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: contentWidth + 36),
+              constraints: const BoxConstraints(maxWidth: contentWidth + 2 * pageEdge),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
                 child: Row(
+                  spacing: 2,
                   children: [
                     for (final v in TaskView.values)
                       Choice(
@@ -190,40 +185,28 @@ class _TasksScreenState extends State<TasksScreen> {
             ),
           ),
         ),
-        if (narrowed || rows.isEmpty || rows.length > _limit)
+        if (view == TaskView.today && !narrowed && toDo > 0) _box(_DoneToday(done: done.length, total: toDo)),
+        if (narrowed || groups.isEmpty || isCut)
           _box(
             Semantics(
               liveRegion: true,
-              child: Text(switch (rows) {
-                [] when narrowed => 'No tasks match. Try other words or clear the filters.',
-                [] => _emptyText(view),
-                _ when rows.length > _limit => 'Showing the first $showing of ${plural(total, 'task')}',
-                _ => plural(shown.length, 'task'),
-              }, style: Theme.of(context).textTheme.bodySmall!.copyWith(fontSize: 15)),
-            ),
-            top: 8,
-          ),
-        SliverList.builder(
-          itemCount: visible.length,
-          findChildIndexCallback: (key) => keys[key],
-          itemBuilder: (_, index) => switch (visible[index]) {
-            _GroupRow(:final label, :final count, :final isLate) => Centered(
-              key: ValueKey('group $label'),
-              child: _GroupTitle(label: label, count: count, isLate: isLate),
-            ),
-            _TaskRow(:final task, :final showsTimeOnly) => Centered(
-              key: ValueKey(task.id),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: TaskTile(task: task, now: _now, showsTimeOnly: showsTimeOnly),
+              child: Inset(
+                child: Text(
+                  groups.isEmpty
+                      ? (narrowed ? 'No tasks match. Try other words or clear the filters.' : _emptyText(view))
+                      : isCut
+                      ? 'Showing the first $showing of ${plural(listed, 'task')}'
+                      : plural(shown.length, 'task'),
+                  style: Theme.of(context).textTheme.bodySmall!.copyWith(fontSize: 15),
+                ),
               ),
             ),
-          },
-        ),
-        if (rows.length > _limit)
+          ),
+        ...lists,
+        if (isCut)
           _box(
             OutlinedButton(onPressed: () => setState(() => _limit += _page), child: const Text('Show more')),
-            top: 14,
+            top: 6,
           ),
         SliverPadding(padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom)),
       ],
@@ -238,6 +221,71 @@ class _TasksScreenState extends State<TasksScreen> {
     TaskView.completed => 'Finished tasks show up here.',
   };
 
+  void _toggleGroup(String label) => setState(() {
+    if (!_closed.remove(label)) _closed.add(label);
+  });
+
+  Widget _list(_Group group, List<Task> tasks, {required bool isOpen}) {
+    final (:label, :isLate, :showsTimeOnly, tasks: _) = group;
+    final p = Palette.of(context);
+    final offset = label.isEmpty ? 0 : 1;
+    final places = {for (final (index, task) in tasks.indexed) ValueKey(task.id): index + offset};
+    return SliverLayoutBuilder(
+      key: ValueKey('list $label'),
+      builder: (context, box) => SliverPadding(
+        padding: EdgeInsets.fromLTRB(
+          max(pageEdge, (box.crossAxisExtent - contentWidth) / 2),
+          6,
+          max(pageEdge, (box.crossAxisExtent - contentWidth) / 2),
+          0,
+        ),
+        sliver: DecoratedSliver(
+          decoration: groupDecoration(context),
+          sliver: SliverPadding(
+            padding: const EdgeInsets.all(4),
+            sliver: SliverList.separated(
+              itemCount: tasks.length + offset,
+              findItemIndexCallback: (key) => places[key],
+              separatorBuilder: (_, _) => const SizedBox(height: 4),
+              itemBuilder: (_, index) {
+                if (index >= offset) {
+                  final task = tasks[index - offset];
+                  return TaskTile(key: ValueKey(task.id), task: task, now: _now, showsTimeOnly: showsTimeOnly);
+                }
+                return MergeSemantics(
+                  key: ValueKey('group $label'),
+                  child: Semantics(
+                    button: true,
+                    expanded: isOpen,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: () => _toggleGroup(label),
+                        borderRadius: BorderRadius.circular(24),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: GroupHeader(
+                            label,
+                            count: group.tasks.length,
+                            color: isLate ? p.bad : null,
+                            trailing: Icon(
+                              isOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                              color: p.ink2,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _box(Widget child, {double top = 0}) => SliverToBoxAdapter(
     child: Centered(
       child: Padding(
@@ -248,34 +296,27 @@ class _TasksScreenState extends State<TasksScreen> {
   );
 }
 
-class _GroupTitle extends StatelessWidget {
-  const _GroupTitle({required this.label, required this.count, required this.isLate});
-  final String label;
-  final int count;
-  final bool isLate;
+class _DoneToday extends StatelessWidget {
+  const _DoneToday({required this.done, required this.total});
+  final int done;
+  final int total;
 
   @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 14, left: 2),
-      child: Semantics(
-        header: true,
-        child: Text.rich(
-          TextSpan(
-            text: '$label ',
-            children: [
-              TextSpan(
-                text: '$count',
-                style: monoStyle(14, color: isLate ? p.bad : p.ink2),
-              ),
-            ],
-          ),
-          style: Theme.of(context).textTheme.titleSmall!.copyWith(color: isLate ? p.bad : null),
+  Widget build(BuildContext context) => Surface(
+    padding: const EdgeInsets.all(18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        TitleLine(
+          title: Text('$done of $total done today', style: Theme.of(context).textTheme.titleSmall),
+          note: '${(done / total * 100).round()}%',
+          noteStyle: monoStyle(14),
         ),
-      ),
-    );
-  }
+        TickBar(value: done / total, height: 18),
+      ],
+    ),
+  );
 }
 
 class FilterSheet extends StatefulWidget {

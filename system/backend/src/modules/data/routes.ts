@@ -18,7 +18,7 @@ export function dataRoutes(service: DataService): Router {
     const tasks = await service.export(getAuth(res).userId);
     if (!tasks.length) throw notFound("There are no tasks to export");
     const exportedAt = new Date().toISOString();
-    res.attachment(`taps-tasks-${exportedAt.slice(0, 10)}.${format}`);
+    res.attachment(`bmo-tasks-${exportedAt.slice(0, 10)}.${format}`);
     if (format === "csv") {
       res.type("text/csv").send(toCsv(tasks));
       return;

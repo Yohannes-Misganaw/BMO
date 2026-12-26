@@ -1,4 +1,4 @@
-const VERSION = "taps-2";
+const VERSION = "taps-3";
 const PAGES = ["/", "/tasks", "/insights", "/settings", "/account", "/login", "/register", "/forgot-password", "/reset-password"];
 const ASSET = /\/_next\/static\/[^"'\\\s)<>]+/g;
 

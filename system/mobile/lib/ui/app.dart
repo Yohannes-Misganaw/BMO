@@ -53,8 +53,8 @@ mixin LoadsWhenOnline<T extends StatefulWidget> on State<T> {
   }
 }
 
-class TapsApp extends StatelessWidget {
-  const TapsApp({super.key, required this.session, required this.notifier});
+class BmoApp extends StatelessWidget {
+  const BmoApp({super.key, required this.session, required this.notifier});
   final Session session;
   final Notifier notifier;
 
@@ -69,7 +69,7 @@ class TapsApp extends StatelessWidget {
           final signedIn = user != null && store != null;
           return MaterialApp(
             key: ValueKey(signedIn ? user.id : null),
-            title: 'TaPS',
+            title: 'BMO',
             debugShowCheckedModeBanner: false,
             theme: buildTheme(Brightness.light),
             darkTheme: buildTheme(Brightness.dark),

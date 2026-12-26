@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taps/data/changes.dart';
-import 'package:taps/data/api.dart';
-import 'package:taps/data/database.dart';
-import 'package:taps/data/models.dart';
-import 'package:taps/data/reminders.dart';
-import 'package:taps/data/store.dart';
+import 'package:bmo/data/changes.dart';
+import 'package:bmo/data/api.dart';
+import 'package:bmo/data/database.dart';
+import 'package:bmo/data/models.dart';
+import 'package:bmo/data/reminders.dart';
+import 'package:bmo/data/store.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 
 import 'fake_server.dart';

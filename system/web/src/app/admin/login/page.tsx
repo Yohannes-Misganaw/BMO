@@ -59,7 +59,7 @@ export default function AdminLoginPage() {
         <p className="mt-6 text-sm text-ink-2">
           Looking for your tasks?{" "}
           <Link href="/login" className={linkClass}>
-            Go to TaPS
+            Go to BMO
           </Link>
         </p>
       </main>

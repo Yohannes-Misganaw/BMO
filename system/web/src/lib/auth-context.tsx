@@ -80,7 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             unsent
               ? durable
                 ? `You were signed out. ${changes} ${unsent === 1 ? "is" : "are"} kept on this device until you sign in again.`
-                : `You were signed out. ${changes} could not be kept, because this browser does not let TaPS store tasks.`
+                : `You were signed out. ${changes} could not be kept, because this browser does not let BMO store tasks.`
               : "You were signed out. Sign in to continue.",
           );
           void forget();

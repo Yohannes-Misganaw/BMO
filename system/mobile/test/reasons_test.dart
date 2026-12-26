@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taps/data/models.dart';
-import 'package:taps/data/reasons.dart';
-import 'package:taps/data/views.dart';
-import 'package:taps/format.dart';
+import 'package:bmo/data/models.dart';
+import 'package:bmo/data/reasons.dart';
+import 'package:bmo/data/views.dart';
+import 'package:bmo/format.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 
 import 'fake_server.dart';
@@ -100,5 +100,11 @@ void main() {
       [short(24, 17), short(23, 9), short(28, 9), short(31, 9)],
       ['Today 5:00 PM', 'Wed 9:00 AM', 'Mon 9:00 AM', 'Dec 31 9:00 AM'],
     );
+  });
+
+  test('names the app on a device, including sessions from before it was renamed', () {
+    expect(describeDevice('BMO/0.1 (Android 16)'), 'BMO app on Android');
+    expect(describeDevice('TaPS/0.1 (Android 16)'), 'BMO app on Android');
+    expect(describeDevice('curl/8.0'), 'curl/8.0');
   });
 }

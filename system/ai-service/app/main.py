@@ -32,7 +32,7 @@ from .usage import UsageHeaderMiddleware
 
 logger = logging.getLogger("taps.ai")
 
-app = FastAPI(title="TaPS AI Service", version="0.1.0")
+app = FastAPI(title="BMO AI Service", version="0.1.0")
 app.add_middleware(UsageHeaderMiddleware)
 
 

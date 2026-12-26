@@ -51,7 +51,7 @@ describe("export and import", () => {
     await seed();
     const original = (await exportAs("json").expect(200)).body as ExportFile;
     const file = await exportAs(format).expect(200);
-    expect(file.headers["content-disposition"]).toMatch(new RegExp(`taps-tasks-.*\\.${format}`));
+    expect(file.headers["content-disposition"]).toMatch(new RegExp(`bmo-tasks-.*\\.${format}`));
 
     await switchUser();
     const imported = await importFile(format, file.text).expect(201);
@@ -124,10 +124,16 @@ describe("export and import", () => {
     expect(result.body.imported).toBe(2);
   });
 
+  it("reads exports made before the app was renamed", async () => {
+    const file = JSON.stringify({ format: "taps-export", version: 1, tasks: [{ title: "From before" }] });
+    const result = await importFile("json", file).expect(201);
+    expect(result.body.imported).toBe(1);
+  });
+
   it("rejects files that are not exports", async () => {
     await importFile("json", "{nope").expect(400);
     await importFile("json", '{"tasks":[]}').expect(400);
-    await importFile("json", '{"format":"taps-export","version":2,"tasks":[{"title":"x"}]}').expect(400);
+    await importFile("json", '{"format":"bmo-export","version":2,"tasks":[{"title":"x"}]}').expect(400);
     await importFile("csv", "name,when\na,b").expect(400);
     await importFile("csv", "title\n").expect(400);
   });
@@ -146,7 +152,7 @@ describe("export and import", () => {
   });
 
   it("skips a record with text the database cannot store instead of failing the file", async () => {
-    const file = JSON.stringify({ format: "taps-export", version: 1, tasks: [{ title: "a\0b" }, { title: "Fine" }] });
+    const file = JSON.stringify({ format: "bmo-export", version: 1, tasks: [{ title: "a\0b" }, { title: "Fine" }] });
     const result = await importFile("json", file).expect(201);
     expect(result.body).toMatchObject({ imported: 1, skipped: [{ record: 1 }] });
   });

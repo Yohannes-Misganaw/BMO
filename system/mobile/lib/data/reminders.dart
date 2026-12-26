@@ -84,10 +84,10 @@ class SystemNotifier implements Notifier {
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       iOS: _darwin,
       macOS: _darwin,
-      linux: LinuxInitializationSettings(defaultActionName: 'Open TaPS'),
+      linux: LinuxInitializationSettings(defaultActionName: 'Open BMO'),
       windows: WindowsInitializationSettings(
-        appName: 'TaPS',
-        appUserModelId: 'App.TaPS',
+        appName: 'BMO',
+        appUserModelId: 'App.BMO',
         guid: '5f0f7d0c-6d2b-4a0e-9a55-0f6f3c1f7b1e',
       ),
     ),

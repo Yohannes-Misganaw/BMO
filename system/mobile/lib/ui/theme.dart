@@ -4,7 +4,6 @@ class Palette extends ThemeExtension<Palette> {
   const Palette({
     required this.ground,
     required this.surface,
-    required this.glass,
     required this.glassEdge,
     required this.ink,
     required this.ink2,
@@ -22,14 +21,13 @@ class Palette extends ThemeExtension<Palette> {
     required this.info,
     required this.infoSoft,
     required this.violet,
-    required this.violetSoft,
+    required this.bar,
     required this.glows,
   });
 
   static const light = Palette(
     ground: Color(0xFFF2F2EF),
     surface: Colors.white,
-    glass: Color(0x94FFFFFF),
     glassEdge: Color(0xD9FFFFFF),
     ink: Color(0xFF0E0F12),
     ink2: Color(0xFF50545C),
@@ -47,14 +45,13 @@ class Palette extends ThemeExtension<Palette> {
     info: Color(0xFF1B3ED1),
     infoSoft: Color(0xFFDCE3F3),
     violet: Color(0xFF8F14A6),
-    violetSoft: Color(0xFFEBDDF6),
+    bar: Color(0xFF0E0F12),
     glows: [Color(0xFFE9D3F8), Color(0xFFCDF0DA), Color(0xFFC5D3FB)],
   );
 
   static const dark = Palette(
     ground: Color(0xFF101114),
     surface: Color(0xFF1C1E23),
-    glass: Color(0xB31C1E23),
     glassEdge: Color(0x1FFFFFFF),
     ink: Color(0xFFF4F4F2),
     ink2: Color(0xFFB6BAC2),
@@ -72,13 +69,12 @@ class Palette extends ThemeExtension<Palette> {
     info: Color(0xFFAFC0FF),
     infoSoft: Color(0xFF1B2550),
     violet: Color(0xFFE6B0F2),
-    violetSoft: Color(0xFF36183F),
+    bar: Color(0xFF2B2E35),
     glows: [Color(0xFF2B1A3A), Color(0xFF123322), Color(0xFF17244F)],
   );
 
   final Color ground;
   final Color surface;
-  final Color glass;
   final Color glassEdge;
   final Color ink;
   final Color ink2;
@@ -96,7 +92,7 @@ class Palette extends ThemeExtension<Palette> {
   final Color info;
   final Color infoSoft;
   final Color violet;
-  final Color violetSoft;
+  final Color bar;
   final List<Color> glows;
 
   static Palette of(BuildContext context) => Theme.of(context).extension<Palette>()!;
@@ -173,9 +169,9 @@ ThemeData buildTheme(Brightness brightness) {
     fontFamily: 'Urbanist',
     scaffoldBackgroundColor: p.ground,
     textTheme: TextTheme(
-      displaySmall: type(40, FontWeight.w300, height: 1.08, spacing: -0.03),
-      headlineLarge: type(36, FontWeight.w300, height: 1.1, spacing: -0.03),
-      headlineMedium: type(32, FontWeight.w300, height: 1.12, spacing: -0.03),
+      displaySmall: type(40, FontWeight.w400, height: 1.05, spacing: -0.03),
+      headlineLarge: type(32, FontWeight.w400, height: 1.1, spacing: -0.03),
+      headlineMedium: type(32, FontWeight.w400, height: 1.12, spacing: -0.03),
       headlineSmall: type(24, FontWeight.w600, height: 1.25),
       titleLarge: type(20, FontWeight.w600, height: 1.3),
       titleMedium: type(16, FontWeight.w500),
@@ -231,7 +227,7 @@ ThemeData buildTheme(Brightness brightness) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     ),
     checkboxTheme: CheckboxThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+      shape: const CircleBorder(),
       side: BorderSide(color: p.control, width: 1.5),
       fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.good : p.surface),
       checkColor: WidgetStatePropertyAll(p.onGood),
@@ -247,7 +243,7 @@ ThemeData buildTheme(Brightness brightness) {
       shape: const StadiumBorder(side: BorderSide(color: Colors.transparent)),
       side: BorderSide.none,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-      color: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.ink : Colors.transparent),
+      color: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.ink : p.surface),
       labelStyle: type(
         14,
         FontWeight.w600,

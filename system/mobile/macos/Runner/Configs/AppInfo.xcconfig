@@ -5,10 +5,10 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = taps
+PRODUCT_NAME = BMO
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = app.taps.taps
+PRODUCT_BUNDLE_IDENTIFIER = app.bmo.bmo
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 TaPS. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 BMO. All rights reserved.

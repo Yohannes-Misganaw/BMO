@@ -1,4 +1,4 @@
-# TaPS — AI-Powered Task Prioritization System
+# BMO — AI-Powered Task Prioritization System
 
 Implementation of the system specified in `docs/05_1_…Personal Productivity.docx`.
 
@@ -172,8 +172,9 @@ An import only creates tasks; it never changes existing ones, so importing the s
 Categories are matched by name and created when missing. Records that fail validation are skipped and reported with
 their position in the file. A file can hold up to 10,000 tasks.
 
-JSON files must be TaPS exports (`{ "format": "taps-export", "version": 1, "tasks": [...] }`). CSV files need a header
-row; only `title` is required and column order does not matter:
+JSON files must be BMO exports (`{ "format": "bmo-export", "version": 1, "tasks": [...] }`). Exports made before the
+app was renamed, marked `taps-export`, still work. CSV files need a header row; only `title` is required and column
+order does not matter:
 
 | Column | Value |
 | --- | --- |
@@ -249,7 +250,7 @@ A scheduler in the backend runs every `REMINDER_TICK_MS` (30 s by default) and d
 - Changing the delivery window or reminders per task, globally or for a category, re-plans the affected tasks;
   changing only channels does not. A window can end at `24:00` to cover the rest of the day.
 - Category overrides win over the global settings for window, reminders per task and channels.
-- Channels: **in-app** is the bell and its unread badge; **browser** shows a system notification while TaPS is
+- Channels: **in-app** is the bell and its unread badge; **browser** shows a system notification while BMO is
   open in a tab; **push** goes to devices registered through `/devices`. A device token belongs to one account;
   registering it from another returns 409, so the app must remove it on sign-out. The backend has no push
   provider configured (`UnconfiguredPushSender`), because Firebase and Apple push need accounts of their own.
@@ -317,7 +318,7 @@ on the web. It follows the synchronization protocol described above, with a SQLi
 
 `flutter test integration_test/live_test.dart -d linux` runs the app against a running backend and AI service. It
 registers an account, adds a task, edits it offline while another device changes it, restarts, sends the edit and
-schedules the account for deletion. It uses the app's own entry in the system keyring, so sign out of TaPS on this
+schedules the account for deletion. It uses the app's own entry in the system keyring, so sign out of BMO on this
 computer first.
 
 ### Recurring tasks (FR-114)

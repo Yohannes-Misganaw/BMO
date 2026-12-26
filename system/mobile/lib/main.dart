@@ -12,6 +12,6 @@ Future<void> main() async {
   zones.initializeTimeZones();
   final directory = await getApplicationSupportDirectory();
   final session = Session(api: ApiClient(), vault: SecureVault(), directory: directory.path);
-  runApp(TapsApp(session: session, notifier: SystemNotifier()));
+  runApp(BmoApp(session: session, notifier: SystemNotifier()));
   await session.restore();
 }

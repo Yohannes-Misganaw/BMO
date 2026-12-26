@@ -23,6 +23,7 @@ class _RemindersScreenState extends State<RemindersScreen> with LoadsWhenOnline 
   ReminderCenter? _center;
   Json? _prefs;
   bool _clearing = false;
+  final _isNew = <String, bool>{};
 
   @override
   void didChangeDependencies() {
@@ -66,36 +67,57 @@ class _RemindersScreenState extends State<RemindersScreen> with LoadsWhenOnline 
       for (final n in center.notifications)
         if (n.channels.inApp) n,
     ];
+    for (final n in shown) {
+      _isNew.putIfAbsent(n.deliveryKey, () => !n.isRead);
+    }
+    final clear = shown.isEmpty
+        ? null
+        : OutlinedButton(
+            onPressed: _clearing ? null : _clearAll,
+            style: OutlinedButton.styleFrom(side: BorderSide.none, padding: const EdgeInsets.symmetric(horizontal: 18)),
+            child: Text(_clearing ? 'Clearing…' : 'Clear all'),
+          );
     return SubPage(
       title: 'Reminders',
-      actions: [
-        if (shown.isNotEmpty)
-          TextButton(onPressed: _clearing ? null : _clearAll, child: Text(_clearing ? 'Clearing…' : 'Clear all')),
-      ],
+      actions: [if (!hasLargeText(context)) ?clear],
       child: PageBody(
-        gap: 12,
         children: [
-          if (center.error case final error?) StatusLine((text: error, isError: true)),
-          if (shown.isEmpty) const Text('No reminders right now.'),
-          for (final item in shown) ReminderCard(key: ValueKey(item.deliveryKey), item: item, isLocked: _clearing),
+          if (center.error case final error?) Inset(child: StatusLine((text: error, isError: true))),
+          if (shown.isEmpty) const Inset(child: Text('No reminders right now.')),
+          if (hasLargeText(context)) ?clear,
+          for (final (title, items) in [
+            ('New', shown.where((n) => _isNew[n.deliveryKey]!).toList()),
+            ('Earlier', shown.where((n) => !_isNew[n.deliveryKey]!).toList()),
+          ])
+            if (items.isNotEmpty)
+              CardGroup(
+                key: ValueKey(title),
+                header: GroupHeader(title, count: items.length),
+                children: [
+                  for (final item in items)
+                    ReminderCard(key: ValueKey(item.deliveryKey), item: item, isLocked: _clearing),
+                ],
+              ),
           if (center.hasMore)
             OutlinedButton(onPressed: _clearing ? null : center.loadOlder, child: const Text('Show older')),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 4,
-            children: [
-              if (prefs != null)
-                Text(
-                  'Up to ${prefs['maxDailyReminders']} a day, between '
-                  '${clockName(context, prefs['windowStart'] as String)} and ${clockName(context, prefs['windowEnd'] as String)}.',
-                  style: Theme.of(context).textTheme.bodySmall,
+          Inset(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              children: [
+                if (prefs != null)
+                  Text(
+                    'Up to ${prefs['maxDailyReminders']} a day, between '
+                    '${clockName(context, prefs['windowStart'] as String)} and ${clockName(context, prefs['windowEnd'] as String)}.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                TextButton(
+                  onPressed: _change,
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                  child: const Text('Change this', style: TextStyle(decoration: TextDecoration.underline)),
                 ),
-              TextButton(
-                onPressed: _change,
-                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-                child: const Text('Change this', style: TextStyle(decoration: TextDecoration.underline)),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -113,7 +135,6 @@ class ReminderCard extends StatefulWidget {
 }
 
 class _ReminderCardState extends State<ReminderCard> {
-  late final bool _isNew = !widget.item.isRead;
   bool _busy = false;
 
   Future<void> _run(Future<bool> Function() action) async {
@@ -156,15 +177,12 @@ class _ReminderCardState extends State<ReminderCard> {
     final locked = _busy || widget.isLocked;
     final choice = OutlinedButton.styleFrom(
       backgroundColor: p.fill,
-      side: BorderSide(color: p.line),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      minimumSize: const Size(0, 36),
+      side: BorderSide.none,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      minimumSize: const Size(0, 38),
       textStyle: text.labelMedium,
     );
-    return Material(
-      color: p.surface,
-      borderRadius: BorderRadius.circular(24),
-      clipBehavior: Clip.antiAlias,
+    return Surface.row(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -174,34 +192,16 @@ class _ReminderCardState extends State<ReminderCard> {
               child: InkWell(
                 onTap: () => openTask(context, item.taskId),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
                     children: [
-                      Row(
-                        children: [
-                          if (_isNew)
-                            Semantics(
-                              label: 'New',
-                              child: Container(
-                                width: 8,
-                                height: 8,
-                                margin: const EdgeInsets.only(right: 8),
-                                decoration: BoxDecoration(color: p.info, shape: BoxShape.circle),
-                              ),
-                            ),
-                          Expanded(
-                            child: Text(item.title, style: titleStyle(context, isDone: item.taskDone)),
-                          ),
-                        ],
+                      TitleLine(
+                        title: Text(item.title, style: titleStyle(context, isDone: item.taskDone)),
+                        note: formatShortDue(item.deliveredAt, DateTime.now()),
                       ),
-                      const SizedBox(height: 4),
                       Text(item.message, style: text.bodyMedium!.copyWith(color: p.ink2)),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${formatShortDue(item.deliveredAt, DateTime.now())}${item.taskDone ? ' · task done' : ''}',
-                        style: monoStyle(13, color: p.ink2),
-                      ),
                     ],
                   ),
                 ),
@@ -209,28 +209,49 @@ class _ReminderCardState extends State<ReminderCard> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: Wrap(
-              spacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            padding: const EdgeInsets.fromLTRB(14, 0, 10, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (!item.taskDone) ...[
-                  for (final (label, name, preset) in [
-                    ('15 min', 'Remind me in 15 minutes', '15m'),
-                    ('1 hour', 'Remind me in 1 hour', '1h'),
-                    ('Morning', 'Remind me next morning', 'morning'),
-                  ])
-                    OutlinedButton(
-                      style: choice,
-                      onPressed: locked ? null : () => _snooze({'preset': preset}),
-                      child: Text(label, semanticsLabel: name),
-                    ),
-                  OutlinedButton(style: choice, onPressed: locked ? null : _pick, child: const Text('Pick a time')),
-                ],
-                TextButton(
+                Expanded(
+                  child: item.taskDone
+                      ? Padding(
+                          padding: const EdgeInsets.fromLTRB(2, 0, 0, 14),
+                          child: Text('Task done', style: text.labelMedium!.copyWith(color: p.good)),
+                        )
+                      : Wrap(
+                          spacing: 4,
+                          children: [
+                            for (final (label, name, preset) in [
+                              ('15 min', 'Remind me in 15 minutes', '15m'),
+                              ('1 hour', 'Remind me in 1 hour', '1h'),
+                              ('Morning', 'Remind me next morning', 'morning'),
+                            ])
+                              OutlinedButton(
+                                style: choice,
+                                onPressed: locked ? null : () => _snooze({'preset': preset}),
+                                child: Text(label, semanticsLabel: name),
+                              ),
+                            OutlinedButton(
+                              style: choice,
+                              onPressed: locked ? null : _pick,
+                              child: const Text('Pick a time'),
+                            ),
+                          ],
+                        ),
+                ),
+                IconButton(
+                  tooltip: 'Dismiss',
                   onPressed: locked ? null : () => _run(() => RemindersScope.of(context).dismiss(item)),
-                  style: TextButton.styleFrom(foregroundColor: p.bad, textStyle: text.labelMedium),
-                  child: const Text('Dismiss'),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  style: IconButton.styleFrom(
+                    fixedSize: const Size.square(38),
+                    minimumSize: const Size.square(38),
+                    padding: EdgeInsets.zero,
+                    backgroundColor: p.badSoft,
+                    foregroundColor: p.bad,
+                    disabledBackgroundColor: p.fill,
+                  ),
                 ),
               ],
             ),

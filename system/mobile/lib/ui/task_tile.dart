@@ -81,10 +81,7 @@ class TaskTile extends StatelessWidget {
       if (task.aiPending)
         Text('AI details to follow', style: Theme.of(context).textTheme.labelMedium!.copyWith(color: p.good)),
     ];
-    return Material(
-      color: p.surface,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
+    return Surface.row(
       child: Row(
         children: [
           const SizedBox(width: 2),

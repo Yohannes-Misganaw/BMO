@@ -5,7 +5,8 @@ import { RECURRENCE_UNITS } from "../tasks/recurrence.js";
 import type { TaskDto } from "../tasks/service.js";
 import { MAX_SUBTASKS } from "../tasks/subtasks.js";
 
-export const EXPORT_FORMAT = "taps-export";
+export const EXPORT_FORMAT = "bmo-export";
+const FORMER_EXPORT_FORMAT = "taps-export";
 export const EXPORT_VERSION = 1;
 export const MAX_IMPORT_RECORDS = 10_000;
 
@@ -209,9 +210,9 @@ function readJson(content: string): unknown[] {
   } catch {
     throw badRequest("This file is not valid JSON");
   }
-  const envelope = z.object({ format: z.literal(EXPORT_FORMAT), version: z.number(), tasks: z.array(z.unknown()) }).safeParse(body);
-  if (!envelope.success) throw badRequest("This JSON file is not a TaPS export");
-  if (envelope.data.version > EXPORT_VERSION) throw badRequest("This file was exported by a newer version of TaPS");
+  const envelope = z.object({ format: z.enum([EXPORT_FORMAT, FORMER_EXPORT_FORMAT]), version: z.number(), tasks: z.array(z.unknown()) }).safeParse(body);
+  if (!envelope.success) throw badRequest("This JSON file is not a BMO export");
+  if (envelope.data.version > EXPORT_VERSION) throw badRequest("This file was exported by a newer version of BMO");
   return envelope.data.tasks;
 }
 

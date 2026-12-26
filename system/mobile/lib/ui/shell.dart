@@ -143,9 +143,11 @@ class _ShellState extends State<Shell> {
             : body,
         bottomNavigationBar: wide
             ? null
-            : SafeArea(
-                minimum: const EdgeInsets.only(bottom: 16),
-                child: Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: navigation),
+            : BottomFade(
+                child: SafeArea(
+                  minimum: const EdgeInsets.only(bottom: 16),
+                  child: Padding(padding: const EdgeInsets.fromLTRB(8, 20, 8, 0), child: navigation),
+                ),
               ),
       ),
     );
@@ -161,78 +163,185 @@ class _Navigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isRow = axis == Axis.horizontal;
-    final places = [
-      for (final p in _Place.values) _NavItem(place: p, isActive: p == place, isRow: isRow, onTap: () => onOpen(p)),
-    ];
+    final width = MediaQuery.sizeOf(context).width;
+    final (isCompact, isTiny) = (width < 380, width < 350);
     final bar = Semantics(
       container: true,
       explicitChildNodes: true,
       label: 'Pages',
-      child: GlassBar(
-        radius: 36,
-        child: Flex(
-          direction: axis,
-          mainAxisSize: isRow ? MainAxisSize.max : MainAxisSize.min,
-          children: [for (final item in places) isRow ? Expanded(child: item) : item],
+      child: DecoratedBox(
+        key: const ValueKey('pages'),
+        decoration: BoxDecoration(
+          color: Palette.of(context).bar,
+          borderRadius: BorderRadius.circular(38),
+          boxShadow: const [
+            BoxShadow(color: Color(0x800E0F12), blurRadius: 30, spreadRadius: -10, offset: Offset(0, 14)),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Flex(
+            direction: axis,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final p in _Place.values)
+                if (!isRow)
+                  _RailItem(place: p, isActive: p == place, onTap: () => onOpen(p))
+                else if (p == place)
+                  Flexible(
+                    child: _BarItem(
+                      place: p,
+                      isActive: true,
+                      isCompact: isCompact,
+                      isTiny: isTiny,
+                      onTap: () => onOpen(p),
+                    ),
+                  )
+                else
+                  _BarItem(place: p, isActive: false, isCompact: isCompact, isTiny: isTiny, onTap: () => onOpen(p)),
+            ],
+          ),
         ),
       ),
     );
     final add = AddButton(onPressed: () => openAddTask(context));
-    return isRow
-        ? Row(
-            children: [
-              Expanded(child: bar),
-              const SizedBox(width: 10),
-              add,
-            ],
-          )
-        : Padding(
-            padding: const EdgeInsets.only(left: 18),
-            child: SingleChildScrollView(
-              clipBehavior: Clip.none,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [bar, const SizedBox(height: 14), add]),
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: isRow
+          ? Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 8,
+              children: [
+                Flexible(child: bar),
+                add,
+              ],
+            )
+          : Padding(
+              padding: const EdgeInsets.only(left: 18),
+              child: SingleChildScrollView(
+                clipBehavior: Clip.none,
+                child: Column(mainAxisSize: MainAxisSize.min, spacing: 14, children: [bar, add]),
+              ),
             ),
-          );
+    );
   }
 }
 
-class _NavItem extends StatelessWidget {
-  const _NavItem({required this.place, required this.isActive, required this.isRow, required this.onTap});
+class _NavButton extends StatelessWidget {
+  const _NavButton({required this.place, required this.isActive, required this.onTap, required this.child});
   final _Place place;
   final bool isActive;
-  final bool isRow;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: place.label,
+    excludeFromSemantics: true,
+    child: Semantics(
+      label: place.label,
+      selected: isActive,
+      button: true,
+      child: Material(
+        color: isActive ? Colors.white : Colors.transparent,
+        borderRadius: BorderRadius.circular(32),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          focusColor: isActive ? null : const Color(0x4DFFFFFF),
+          hoverColor: isActive ? null : const Color(0x24FFFFFF),
+          child: ExcludeSemantics(child: child),
+        ),
+      ),
+    ),
+  );
+}
+
+Color _navColor({required bool isActive}) => isActive ? const Color(0xFF0E0F12) : const Color(0xD9FFFFFF);
+
+class _BarItem extends StatelessWidget {
+  const _BarItem({
+    required this.place,
+    required this.isActive,
+    required this.isCompact,
+    required this.isTiny,
+    required this.onTap,
+  });
+  final _Place place;
+  final bool isActive;
+  final bool isCompact;
+  final bool isTiny;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    final color = isActive ? p.onInk : p.ink2;
-    return Semantics(
-      selected: isActive,
-      button: true,
-      child: Material(
-        color: isActive ? p.ink : Colors.transparent,
-        borderRadius: BorderRadius.circular(30),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            width: isRow ? null : 84,
-            height: isRow ? 58 : 66,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(place.icon, size: 21, color: color),
-                const SizedBox(height: 2),
-                Flexible(
+    final color = _navColor(isActive: isActive);
+    return _NavButton(
+      place: place,
+      isActive: isActive,
+      onTap: onTap,
+      child: Container(
+        height: 52,
+        width: isActive ? null : (isCompact ? 48 : 52),
+        padding: EdgeInsets.symmetric(
+          horizontal: isActive
+              ? (isTiny
+                    ? 9
+                    : isCompact
+                    ? 12
+                    : 18)
+              : 0,
+        ),
+        child: Row(
+          mainAxisSize: isActive ? MainAxisSize.min : MainAxisSize.max,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (!isActive || !isTiny) Icon(place.icon, size: 21, color: color),
+            if (isActive)
+              Flexible(
+                child: Padding(
+                  padding: EdgeInsets.only(left: isTiny ? 0 : 7),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(place.label, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: color)),
+                    child: Text(place.label, style: Theme.of(context).textTheme.titleSmall!.copyWith(color: color)),
                   ),
                 ),
-              ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RailItem extends StatelessWidget {
+  const _RailItem({required this.place, required this.isActive, required this.onTap});
+  final _Place place;
+  final bool isActive;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _navColor(isActive: isActive);
+    return _NavButton(
+      place: place,
+      isActive: isActive,
+      onTap: onTap,
+      child: SizedBox(
+        width: 84,
+        height: 66,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 2,
+          children: [
+            Icon(place.icon, size: 21, color: color),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(place.label, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: color)),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -284,7 +393,7 @@ class SyncBar extends StatelessWidget {
         : store.hasTrouble
         ? 'Saving to your account is not working right now$waiting'
         : !store.isDurable
-        ? 'This device does not let TaPS store tasks. Keep the app open until your changes are sent.'
+        ? 'This device does not let BMO store tasks. Keep the app open until your changes are sent.'
         : null;
     if (text == null) return const SizedBox.shrink();
     return Centered(

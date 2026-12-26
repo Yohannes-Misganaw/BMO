@@ -71,7 +71,7 @@ export function AppHeader({ user }: { user: User }) {
   return (
     <header className="relative z-20 flex flex-wrap items-center gap-x-4 gap-y-3 lg:grid lg:grid-cols-[1fr_auto_1fr]">
       <div className="flex min-w-0 items-center gap-2.5">
-        <Link href="/" aria-label="TaPS home" className="rounded-[14px]">
+        <Link href="/" aria-label="BMO home" className="rounded-[14px]">
           <Logo />
         </Link>
         <Link

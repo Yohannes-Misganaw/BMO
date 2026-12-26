@@ -26,7 +26,7 @@ const ai = new HttpAiClient(config.AI_SERVICE_URL, config.AI_SERVICE_TOKEN, conf
   recordProviderCall(db, usage),
 );
 const server = createApp({ config, db, ai, mailer: createMailer(config) }).listen(config.PORT, () => {
-  console.log(`TaPS backend listening on :${config.PORT}`);
+  console.log(`BMO backend listening on :${config.PORT}`);
 });
 
 server.keepAliveTimeout = PROXY_KEEPS_CONNECTIONS_MS + MINUTE_MS;

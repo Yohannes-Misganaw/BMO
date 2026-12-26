@@ -1,4 +1,4 @@
-# TaPS AI service
+# BMO AI service
 
 Reads tasks written in plain language, scores priorities, and writes daily plans, reminders and weekly reviews. Python
 3.12 and FastAPI. Only the backend calls it, and it is the only module that holds the OpenAI key (NFR-214).

@@ -59,7 +59,7 @@ function ExpectedPriority({ suggestion, draft, now }: { suggestion: Suggestion; 
             ))}
           </ul>
         ) : (
-          <p className="text-ink-2">You chose this priority, so TaPS leaves it alone.</p>
+          <p className="text-ink-2">You chose this priority, so BMO leaves it alone.</p>
         )}
         {own === null && (
           <p role="status" className="text-sm text-ink-2">
@@ -95,7 +95,7 @@ export function AddTask({ entry, editor, knownTags, now }: { entry: TaskEntry; e
           <TaskEditor
             initial={editor.draft}
             suggestion={suggestion}
-            heading={suggestion ? "Check what TaPS understood" : "Fill in what you know. Only the title is needed."}
+            heading={suggestion ? "Check what BMO understood" : "Fill in what you know. Only the title is needed."}
             notice={editor.notice}
             categories={categories}
             knownTags={knownTags}

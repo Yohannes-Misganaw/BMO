@@ -96,7 +96,7 @@ class _AddScreenState extends State<AddScreen> {
     StoreScope.of(context).edit([
       Edit.create(newId(), <String, dynamic>{'title': _asTitle(input)}, interpret: input),
     ]);
-    _close('Saved. TaPS fills in the details when AI is available again.');
+    _close('Saved. BMO fills in the details when AI is available again.');
   }
 
   @override
@@ -109,6 +109,8 @@ class _AddScreenState extends State<AddScreen> {
       leading: const CloseRoundButton(),
       child: PageBody(
         maxWidth: 640,
+        edge: 18,
+        gap: 14,
         children: [
           Text('Type it the way you would say it.', style: Theme.of(context).textTheme.headlineMedium),
           TextField(
@@ -135,7 +137,7 @@ class _AddScreenState extends State<AddScreen> {
             Callout(
               text:
                   '${online ? 'The AI service is not available right now.' : 'You are offline, so AI cannot read this yet.'} '
-                  'TaPS can save it as written and fill in the date, category and priority later.',
+                  'BMO can save it as written and fill in the date, category and priority later.',
               actions: [
                 FilledButton(onPressed: _saveForLater, child: const Text('Save as written')),
                 OutlinedButton(
@@ -147,6 +149,7 @@ class _AddScreenState extends State<AddScreen> {
           else ...[
             FilledButton.icon(
               onPressed: _busy ? null : _interpret,
+              style: tallButton,
               icon: _busy
                   ? SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: p.ink2))
                   : const Icon(Icons.auto_awesome_outlined, size: 19),

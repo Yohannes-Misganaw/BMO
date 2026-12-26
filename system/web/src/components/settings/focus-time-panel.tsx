@@ -37,7 +37,7 @@ export function FocusTimePanel({ prefs, onSave }: { prefs: Preferences; onSave: 
   }
 
   return (
-    <Panel title="Focus time" description="How much TaPS plans for one day">
+    <Panel title="Focus time" description="How much BMO plans for one day">
       <p className="flex items-baseline gap-2">
         <span className="font-mono text-[2.75rem] leading-none tracking-[-0.04em]">{formatMinutes(prefs.dailyFocusMinutes)}</span>
         <span className="text-ink-2">a day</span>

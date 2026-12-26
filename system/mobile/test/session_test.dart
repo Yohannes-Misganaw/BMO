@@ -4,9 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:taps/data/api.dart';
-import 'package:taps/data/changes.dart';
-import 'package:taps/data/session.dart';
+import 'package:bmo/data/api.dart';
+import 'package:bmo/data/changes.dart';
+import 'package:bmo/data/session.dart';
 
 import 'fake_server.dart';
 
