@@ -101,4 +101,10 @@ void main() {
       ['Today 5:00 PM', 'Wed 9:00 AM', 'Mon 9:00 AM', 'Dec 31 9:00 AM'],
     );
   });
+
+  test('names the app on a device, including sessions from before it was renamed', () {
+    expect(describeDevice('BMO/0.1 (Android 16)'), 'BMO app on Android');
+    expect(describeDevice('TaPS/0.1 (Android 16)'), 'BMO app on Android');
+    expect(describeDevice('curl/8.0'), 'curl/8.0');
+  });
 }
