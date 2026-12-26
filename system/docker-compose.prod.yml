@@ -17,7 +17,7 @@ x-backend: &backend
     WEB_URL: https://${DOMAIN}
     CORS_ORIGINS: https://${DOMAIN}
     SMTP_URL: ${SMTP_URL:-}
-    MAIL_FROM: ${MAIL_FROM:-TaPS <no-reply@${DOMAIN}>}
+    MAIL_FROM: ${MAIL_FROM:-BMO <no-reply@${DOMAIN}>}
   depends_on:
     db:
       condition: service_healthy
@@ -34,7 +34,7 @@ services:
   proxy:
     image: caddy:2-alpine
     environment:
-      DOMAIN: ${DOMAIN:?Set DOMAIN to the address people will open, such as taps.example.com}
+      DOMAIN: ${DOMAIN:?Set DOMAIN to the address people will open, such as bmo.example.com}
     ports:
       - "80:80"
       - "443:443"

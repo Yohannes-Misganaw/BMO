@@ -1,9 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taps/data/changes.dart';
-import 'package:taps/data/draft.dart';
-import 'package:taps/data/models.dart';
+import 'package:bmo/data/changes.dart';
+import 'package:bmo/data/draft.dart';
+import 'package:bmo/data/models.dart';
 
 import 'fake_server.dart';
 

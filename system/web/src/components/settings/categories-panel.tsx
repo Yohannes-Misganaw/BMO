@@ -52,7 +52,7 @@ export function CategoriesPanel() {
   }
 
   return (
-    <Panel title="Categories" description="TaPS sorts new tasks into these. Academic, Personal and Work are always there.">
+    <Panel title="Categories" description="BMO sorts new tasks into these. Academic, Personal and Work are always there.">
       {!online && <p className="text-sm text-amber-deep">Categories can be changed once you are back online.</p>}
       <ul className="space-y-2">
         {categories.map((c, index) => (

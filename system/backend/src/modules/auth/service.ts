@@ -258,9 +258,9 @@ export class AuthService {
     try {
       await this.mailer.send({
         to: recipient,
-        subject: "Reset your TaPS password",
+        subject: "Reset your BMO password",
         text:
-          `Someone asked to reset the password of your TaPS account. Choose a new one here:\n\n${link}\n\n` +
+          `Someone asked to reset the password of your BMO account. Choose a new one here:\n\n${link}\n\n` +
           "The link works once and expires in one hour. If this was not you, ignore this email.",
       });
     } catch (error) {

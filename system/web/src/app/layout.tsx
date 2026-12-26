@@ -18,8 +18,8 @@ const dmMono = DM_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "TaPS · AI Task Prioritization", template: "%s · TaPS" },
-  description: "Capture tasks in plain language and let TaPS prioritize them.",
+  title: { default: "BMO · AI Task Prioritization", template: "%s · BMO" },
+  description: "Capture tasks in plain language and let BMO prioritize them.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

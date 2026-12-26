@@ -6,13 +6,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
-import 'package:taps/data/api.dart';
-import 'package:taps/data/models.dart';
-import 'package:taps/data/reminders.dart';
-import 'package:taps/data/session.dart';
-import 'package:taps/ui/app.dart';
-import 'package:taps/ui/glow.dart';
-import 'package:taps/ui/task_tile.dart';
+import 'package:bmo/data/api.dart';
+import 'package:bmo/data/models.dart';
+import 'package:bmo/data/reminders.dart';
+import 'package:bmo/data/session.dart';
+import 'package:bmo/ui/app.dart';
+import 'package:bmo/ui/glow.dart';
+import 'package:bmo/ui/task_tile.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 
 const _screenshots = String.fromEnvironment('SCREENSHOTS');
@@ -91,7 +91,7 @@ void main() {
         vault: vault,
         directory: directory.path,
       );
-      await tester.pumpWidget(TapsApp(key: UniqueKey(), session: session, notifier: SystemNotifier()));
+      await tester.pumpWidget(BmoApp(key: UniqueKey(), session: session, notifier: SystemNotifier()));
       await session.restore();
       await tester.pump(const Duration(milliseconds: 400));
       return session;

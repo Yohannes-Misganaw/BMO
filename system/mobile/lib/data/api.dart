@@ -20,7 +20,7 @@ String get _userAgent {
     TargetPlatform.macOS => 'Mac OS X',
     final other => '${other.name[0].toUpperCase()}${other.name.substring(1)}',
   };
-  return 'TaPS/0.1 ($system)';
+  return 'BMO/0.1 ($system)';
 }
 
 class ApiException implements Exception {

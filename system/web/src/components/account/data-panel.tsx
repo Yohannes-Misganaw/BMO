@@ -55,7 +55,7 @@ export function DataPanel() {
       const blob = await apiBlob(`/api/data/export?format=${format}`);
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
-      link.download = `taps-tasks-${new Date().toISOString().slice(0, 10)}.${format}`;
+      link.download = `bmo-tasks-${new Date().toISOString().slice(0, 10)}.${format}`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
     });
@@ -90,7 +90,7 @@ export function DataPanel() {
   const preview = upload?.preview;
 
   return (
-    <Panel title="Your data" description="Take it with you, or bring tasks in from a TaPS export or a CSV file">
+    <Panel title="Your data" description="Take it with you, or bring tasks in from a BMO export or a CSV file">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={busy} className={secondaryButton} onClick={() => void download("json")}>
           <Download size={16} aria-hidden />

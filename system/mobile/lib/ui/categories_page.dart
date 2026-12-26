@@ -90,7 +90,7 @@ class _CategoriesPanelState extends State<CategoriesPanel> {
     }
     return Panel(
       title: 'Your categories',
-      description: 'TaPS sorts new tasks into these. Academic, Personal and Work are always there.',
+      description: 'BMO sorts new tasks into these. Academic, Personal and Work are always there.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

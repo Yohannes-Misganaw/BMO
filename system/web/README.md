@@ -1,4 +1,4 @@
-# TaPS web client
+# BMO web client
 
 The browser client: tasks, daily plan, insights, reminders, settings, account and the administrator pages. Next.js 16 and
 React 19, styled with Tailwind CSS 4.

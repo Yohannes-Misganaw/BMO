@@ -124,7 +124,7 @@ class _TaskFormState extends State<TaskForm> {
       return;
     }
     if (_unit != null && _dueAt == null) {
-      _refuse('Set a due date so TaPS knows when the task repeats.');
+      _refuse('Set a due date so BMO knows when the task repeats.');
       return;
     }
     final steps = [
@@ -190,7 +190,7 @@ class _TaskFormState extends State<TaskForm> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.auto_awesome_outlined, size: 18, color: good, semanticLabel: 'Filled in by TaPS'),
+            Icon(Icons.auto_awesome_outlined, size: 18, color: good, semanticLabel: 'Filled in by BMO'),
             if (isMenu) const Icon(Icons.arrow_drop_down),
           ],
         ),
@@ -273,7 +273,7 @@ class _TaskFormState extends State<TaskForm> {
         _categoryId != initial.categoryId;
     final score = _priority ?? predicted;
     final reason = _priority != null
-        ? 'You chose this priority, so TaPS leaves it alone.'
+        ? 'You chose this priority, so BMO leaves it alone.'
         : isStale
         ? 'You changed the details, so the score is worked out again when you save.'
         : priorityReason(dueAt: _dueAt, importance: _importance, minutes: _minutes, now: DateTime.now());
@@ -336,7 +336,7 @@ class _TaskFormState extends State<TaskForm> {
               onTap: _pickDue,
               label: _dueAt == null
                   ? 'Set a due date'
-                  : 'Due ${formatDateTime(_dueAt!)}${isDueFilled ? ', filled in by TaPS' : ''}',
+                  : 'Due ${formatDateTime(_dueAt!)}${isDueFilled ? ', filled in by BMO' : ''}',
               child: InkWell(
                 onTap: _pickDue,
                 borderRadius: BorderRadius.circular(16),
@@ -379,7 +379,7 @@ class _TaskFormState extends State<TaskForm> {
         initialValue: knownCategory ? _categoryId : null,
         decoration: _decoration('Category', isFilled: _categoryId == initial.categoryId, isMenu: true),
         items: [
-          if (widget.isNew) const DropdownMenuItem(value: autoCategory, child: Text('Let TaPS choose')),
+          if (widget.isNew) const DropdownMenuItem(value: autoCategory, child: Text('Let BMO choose')),
           for (final c in store.categories)
             DropdownMenuItem(
               value: c.id,

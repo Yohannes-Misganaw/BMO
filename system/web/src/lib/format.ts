@@ -86,7 +86,7 @@ const SYSTEMS: [RegExp, string][] = [
 export function describeDevice(userAgent: string | null): string {
   if (!userAgent) return "Unknown device";
   const match = (list: [RegExp, string][]) => list.find(([pattern]) => pattern.test(userAgent))?.[1];
-  const app = userAgent.startsWith("TaPS/") ? "TaPS app" : match(BROWSERS);
+  const app = userAgent.startsWith("BMO/") ? "BMO app" : match(BROWSERS);
   const system = match(SYSTEMS);
   if (!app) return userAgent.slice(0, 60);
   return system ? `${app} on ${system}` : app;

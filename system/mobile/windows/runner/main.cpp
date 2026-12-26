@@ -8,9 +8,9 @@
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   HANDLE single_instance =
-      ::CreateMutexW(nullptr, TRUE, L"Local\\App.TaPS.SingleInstance");
+      ::CreateMutexW(nullptr, TRUE, L"Local\\App.BMO.SingleInstance");
   if (single_instance != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
-    HWND open_window = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"TaPS");
+    HWND open_window = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"BMO");
     if (open_window != nullptr) {
       ::ShowWindow(open_window, SW_RESTORE);
       ::SetForegroundWindow(open_window);
@@ -38,7 +38,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"TaPS", origin, size)) {
+  if (!window.Create(L"BMO", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

@@ -4,12 +4,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
-import 'package:taps/data/api.dart';
-import 'package:taps/data/models.dart';
-import 'package:taps/data/session.dart';
-import 'package:taps/ui/app.dart';
-import 'package:taps/ui/glow.dart';
-import 'package:taps/ui/task_tile.dart';
+import 'package:bmo/data/api.dart';
+import 'package:bmo/data/models.dart';
+import 'package:bmo/data/session.dart';
+import 'package:bmo/ui/app.dart';
+import 'package:bmo/ui/glow.dart';
+import 'package:bmo/ui/task_tile.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 
 import 'fake_server.dart';
@@ -45,7 +45,7 @@ void main() {
       ..devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = text;
     session = Session(api: server.api()..tokens = null, vault: FakeVault(), directory: directory.path);
-    await tester.pumpWidget(TapsApp(session: session, notifier: FakeNotifier()));
+    await tester.pumpWidget(BmoApp(session: session, notifier: FakeNotifier()));
     await session.restore();
     if (signedIn) await session.login('sam', 'secret');
     await settle(tester);
@@ -173,7 +173,7 @@ void main() {
     expect(find.text('Here is what I understood'), findsOneWidget);
     expect(find.text('call mum'), findsOneWidget);
     expect(find.textContaining('Expected priority: medium. No due date'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('Filled in by TaPS')), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('Filled in by BMO')), findsWidgets);
     expect(field('Tags, separated by commas'), findsNothing);
     await tap(tester, find.text('More fields'));
     await tap(tester, field('Tags, separated by commas'));
@@ -459,7 +459,7 @@ void main() {
     await check('Add a task');
     await tester.enterText(field('Describe a task'), 'A very long sentence about everything I have to do ' * 6);
     await tap(tester, find.text('Read my task'));
-    await check('What TaPS understood');
+    await check('What BMO understood');
     await tap(tester, find.text('More fields'));
     await check('Every field of a new task');
     await back();

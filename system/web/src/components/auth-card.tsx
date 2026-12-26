@@ -10,7 +10,7 @@ function Brand({ className = "" }: { className?: string }) {
   return (
     <p className={`flex items-center gap-3 text-xl font-semibold ${className}`}>
       <Logo />
-      TaPS
+      BMO
     </p>
   );
 }
@@ -18,7 +18,7 @@ function Brand({ className = "" }: { className?: string }) {
 function ArtPanel({ art }: { art: Art }) {
   if (art === "sea") {
     return (
-      <aside aria-label="About TaPS" className="art art-sea hidden min-w-0 flex-col overflow-hidden rounded-[40px] p-11 text-white lg:flex">
+      <aside aria-label="About BMO" className="art art-sea hidden min-w-0 flex-col overflow-hidden rounded-[40px] p-11 text-white lg:flex">
         <Brand />
         <p className={`mt-8 text-[3.25rem] leading-[1.1] ${artHeading}`}>Know what to do next, and why.</p>
         <StackedBars className="m-auto w-105 max-w-full" />
@@ -26,7 +26,7 @@ function ArtPanel({ art }: { art: Art }) {
     );
   }
   return (
-    <aside aria-label="About TaPS" className="art art-dusk hidden min-w-0 flex-col overflow-hidden rounded-[40px] p-11 text-white lg:flex">
+    <aside aria-label="About BMO" className="art art-dusk hidden min-w-0 flex-col overflow-hidden rounded-[40px] p-11 text-white lg:flex">
       <Brand />
       <div aria-hidden className="my-auto flex flex-col gap-3.5 py-8">
         <p className="ml-auto max-w-110 rounded-[24px_24px_6px_24px] bg-ink px-5.5 py-4 text-lg leading-snug font-medium">

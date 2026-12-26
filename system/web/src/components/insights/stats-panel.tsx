@@ -66,7 +66,7 @@ export function StatsPanels({ stats, savedAt, stale }: { stats: Stats; savedAt: 
       {savedAt && <p className="rounded-md bg-amber-soft px-5 py-3.5">You are offline. These numbers are from {formatDue(savedAt)}.</p>}
       {!stats.enoughHistory && (
         <p className="rounded-md bg-mist px-5 py-3.5">
-          You have less than a week of history. These numbers get more useful as you keep using TaPS.
+          You have less than a week of history. These numbers get more useful as you keep using BMO.
         </p>
       )}
       <div className="grid gap-5 sm:grid-cols-3">

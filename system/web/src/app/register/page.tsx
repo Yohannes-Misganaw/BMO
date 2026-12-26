@@ -33,7 +33,7 @@ export default function RegisterPage() {
   return (
     <AuthCard
       title="Create an account"
-      subtitle="Type tasks the way you think. TaPS handles the rest."
+      subtitle="Type tasks the way you think. BMO handles the rest."
       art="dusk"
       footer={{ text: "Already have one?", href: "/login", link: "Sign in" }}
     >

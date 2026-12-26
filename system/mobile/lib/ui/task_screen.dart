@@ -56,7 +56,7 @@ class _TaskScreenState extends State<TaskScreen> {
     if (fields.isEmpty) return;
     store.edit([Edit.update(task.id, fields, seen: task.fieldTimes)]);
     if (mounted && !task.isCompleted && fields.keys.any(_recheckFields.contains)) {
-      setState(() => _recheck = 'The task changed. Should TaPS check its category and priority again?');
+      setState(() => _recheck = 'The task changed. Should BMO check its category and priority again?');
     }
   }
 
@@ -132,7 +132,7 @@ class _TaskScreenState extends State<TaskScreen> {
               now: _now,
               onRecheck: _recheck != null
                   ? null
-                  : () => setState(() => _recheck = 'Let TaPS suggest a category and importance for this task?'),
+                  : () => setState(() => _recheck = 'Let BMO suggest a category and importance for this task?'),
             ),
           if (description.isNotEmpty) Panel(title: 'Notes', child: SelectableText(description)),
           TaskSteps(task: task),
@@ -228,7 +228,7 @@ class _PriorityCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             task.priorityOverridden
-                ? 'You chose this priority, so TaPS leaves it alone.'
+                ? 'You chose this priority, so BMO leaves it alone.'
                 : priorityReason(
                     dueAt: task.dueAt,
                     importance: task.importance,
@@ -473,7 +473,7 @@ class _RecheckState extends State<Recheck> {
 
   void _later() {
     StoreScope.of(context).edit([Edit.evaluate(widget.task.id)]);
-    widget.onDone('TaPS will update the category and importance once the AI service can be reached.');
+    widget.onDone('BMO will update the category and importance once the AI service can be reached.');
   }
 
   Future<void> _ask() async {

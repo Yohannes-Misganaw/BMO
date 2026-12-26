@@ -54,7 +54,7 @@ export function AdminPage({ title, children }: { title: string; children: React.
         <p className="flex items-center gap-1.5 px-1.5 text-sm leading-tight text-ink-2">
           <Logo plain />
           <span>
-            <span className="block text-xl font-semibold tracking-tight text-ink">TaPS</span>
+            <span className="block text-xl font-semibold tracking-tight text-ink">BMO</span>
             Administration
           </span>
         </p>

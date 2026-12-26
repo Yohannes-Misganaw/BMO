@@ -1,4 +1,4 @@
-package app.taps.taps
+package app.bmo.bmo
 
 import io.flutter.embedding.android.FlutterActivity
 

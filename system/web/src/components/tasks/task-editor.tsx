@@ -28,7 +28,7 @@ function FieldLabel({ ai, children }: { ai: boolean; children: React.ReactNode }
   return (
     <span className={`flex items-center gap-1.5 ${labelClass}`}>
       {children}
-      {ai && <Sparkles size={14} role="img" aria-label="filled in by TaPS" className="text-emerald-deep" />}
+      {ai && <Sparkles size={14} role="img" aria-label="filled in by BMO" className="text-emerald-deep" />}
     </span>
   );
 }
@@ -96,7 +96,7 @@ export function TaskEditor({
       return;
     }
     if (draft.recurrence && !draft.dueAt) {
-      setError("Set a due date so TaPS knows when the task repeats.");
+      setError("Set a due date so BMO knows when the task repeats.");
       return;
     }
     const subtasks = stepsText
@@ -172,7 +172,7 @@ export function TaskEditor({
         </Labeled>
         <Labeled label="Category" ai={fromAi("categoryId")} className="@xl:col-span-2">
           <select value={draft.categoryId} onChange={(e) => change({ categoryId: e.target.value })} className={fieldClass(fromAi("categoryId"))}>
-            {mode === "create" && !suggestion && <option value={AUTO_CATEGORY}>Let TaPS choose</option>}
+            {mode === "create" && !suggestion && <option value={AUTO_CATEGORY}>Let BMO choose</option>}
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}

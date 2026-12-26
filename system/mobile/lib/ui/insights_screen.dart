@@ -183,7 +183,7 @@ class _StatsPanelState extends State<StatsPanel> with LoadsWhenOnline {
         if (_savedAt case final at?) Text('Offline. These numbers are from ${formatDateTime(at)}.', style: small),
         if (stats['enoughHistory'] != true)
           Text(
-            'You have less than a week of history. These numbers get more useful as you keep using TaPS.',
+            'You have less than a week of history. These numbers get more useful as you keep using BMO.',
             style: small,
           ),
         ToneCard(

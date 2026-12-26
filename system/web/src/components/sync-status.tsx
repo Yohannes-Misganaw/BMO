@@ -21,7 +21,7 @@ export function SyncStatus() {
 
   const stuck = !online || trouble !== null;
   const explanation = !durable
-    ? "This browser does not let TaPS store tasks, so unsent changes are lost when you close the page."
+    ? "This browser does not let BMO store tasks, so unsent changes are lost when you close the page."
     : stuck
       ? "Your changes are kept on this device and sent automatically once the connection works."
       : "Your tasks are stored in your account and on this device.";
@@ -53,7 +53,7 @@ export function SyncNotices() {
         <p role="alert" className={banner}>
           <CloudAlert size={20} aria-hidden className="shrink-0" />
           <span className="min-w-0 flex-1">
-            This browser does not let TaPS store tasks. Keep this page open until your changes show as saved.
+            This browser does not let BMO store tasks. Keep this page open until your changes show as saved.
           </span>
         </p>
       )}

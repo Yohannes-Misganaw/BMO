@@ -96,7 +96,7 @@ class _AddScreenState extends State<AddScreen> {
     StoreScope.of(context).edit([
       Edit.create(newId(), <String, dynamic>{'title': _asTitle(input)}, interpret: input),
     ]);
-    _close('Saved. TaPS fills in the details when AI is available again.');
+    _close('Saved. BMO fills in the details when AI is available again.');
   }
 
   @override
@@ -135,7 +135,7 @@ class _AddScreenState extends State<AddScreen> {
             Callout(
               text:
                   '${online ? 'The AI service is not available right now.' : 'You are offline, so AI cannot read this yet.'} '
-                  'TaPS can save it as written and fill in the date, category and priority later.',
+                  'BMO can save it as written and fill in the date, category and priority later.',
               actions: [
                 FilledButton(onPressed: _saveForLater, child: const Text('Save as written')),
                 OutlinedButton(

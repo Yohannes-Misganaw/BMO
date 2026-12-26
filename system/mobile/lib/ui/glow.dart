@@ -218,7 +218,7 @@ class Logo extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     return Semantics(
-      label: 'TaPS',
+      label: 'BMO',
       image: true,
       child: CustomPaint(size: Size.square(size), painter: _LogoPainter(color ?? p.ink, barColor ?? p.onInk)),
     );

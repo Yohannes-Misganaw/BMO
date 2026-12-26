@@ -1,5 +1,5 @@
-name: taps
-description: "Client for TaPS, the AI-powered task prioritization system."
+name: bmo
+description: "Client for BMO, the AI-powered task prioritization system."
 publish_to: 'none'
 version: 0.1.0+1
 

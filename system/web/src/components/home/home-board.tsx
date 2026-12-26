@@ -27,7 +27,7 @@ function FirstTask({ userId }: { userId: string }) {
       <StackedBars className="w-60 max-w-full" onLight />
       <h1 className="text-[clamp(2.25rem,6vw,3.5rem)] leading-[1.05] font-light tracking-tight text-balance">What needs doing first?</h1>
       <p className="max-w-130 text-lg text-ink-2">
-        Write one task the way you would say it. TaPS finds the date, length and priority, then plans your day.
+        Write one task the way you would say it. BMO finds the date, length and priority, then plans your day.
       </p>
       <EntryForm userId={userId} first />
       <p className="text-sm text-ink-2">
@@ -164,7 +164,7 @@ export function HomeBoard({ user }: { user: User }) {
       >
         <StackedBars className="mt-1 w-44" />
         <h2 className="text-[1.75rem] leading-tight font-light tracking-tight">What needs doing?</h2>
-        <p className="max-w-80 text-sm font-medium">Say it in your own words. TaPS finds the date, length and priority.</p>
+        <p className="max-w-80 text-sm font-medium">Say it in your own words. BMO finds the date, length and priority.</p>
         <EntryForm userId={user.id} />
       </section>
       {toasts}

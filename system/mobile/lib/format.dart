@@ -51,8 +51,8 @@ String describeDevice(String? userAgent) {
   if (userAgent == null || userAgent.isEmpty) return 'Unknown device';
   String? match(Map<String, String> names) =>
       names.entries.where((e) => RegExp(e.key).hasMatch(userAgent)).firstOrNull?.value;
-  final app = userAgent.startsWith('TaPS/')
-      ? 'TaPS app'
+  final app = userAgent.startsWith('BMO/')
+      ? 'BMO app'
       : match({
           r'Edg(iOS|A)?/': 'Edge',
           r'(Firefox|FxiOS)/': 'Firefox',

@@ -123,7 +123,7 @@ class Session extends ChangeNotifier {
       _ when unsent == 0 => 'You were signed out. Sign in to continue.',
       true =>
         'You were signed out. $changes ${unsent == 1 ? 'is' : 'are'} kept on this device until you sign in again.',
-      _ => 'You were signed out. $changes could not be kept, because this device does not let TaPS store tasks.',
+      _ => 'You were signed out. $changes could not be kept, because this device does not let BMO store tasks.',
     };
     forget();
   }

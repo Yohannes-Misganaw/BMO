@@ -19,7 +19,7 @@ export function Recheck({ task, reason, onDone }: { task: Task; reason: string; 
 
   async function later() {
     await edit({ type: "task.evaluate", taskId: task.id, scope: "all" });
-    onDone("TaPS will update the category and importance once the AI service can be reached.");
+    onDone("BMO will update the category and importance once the AI service can be reached.");
   }
 
   async function ask() {

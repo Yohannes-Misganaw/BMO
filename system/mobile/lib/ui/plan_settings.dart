@@ -135,7 +135,7 @@ class _PlanSettingsState extends State<PlanSettings> {
       children: [
         Panel(
           title: 'Daily plan',
-          description: 'TaPS picks the tasks that fit into your focus time.',
+          description: 'BMO picks the tasks that fit into your focus time.',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

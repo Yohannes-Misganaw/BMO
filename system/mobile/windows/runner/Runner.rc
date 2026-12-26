@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "TaPS" "\0"
-            VALUE "FileDescription", "TaPS" "\0"
+            VALUE "CompanyName", "BMO" "\0"
+            VALUE "FileDescription", "BMO" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "taps" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 TaPS. All rights reserved." "\0"
-            VALUE "OriginalFilename", "taps.exe" "\0"
-            VALUE "ProductName", "TaPS" "\0"
+            VALUE "InternalName", "bmo" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 BMO. All rights reserved." "\0"
+            VALUE "OriginalFilename", "bmo.exe" "\0"
+            VALUE "ProductName", "BMO" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

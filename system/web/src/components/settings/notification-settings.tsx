@@ -25,8 +25,8 @@ import type { SavePreferences } from "./settings-board";
 
 const CHANNEL_LABELS: { key: keyof Channels; label: string; hint: string }[] = [
   { key: "inApp", label: "In the app", hint: "Shown under the bell" },
-  { key: "browser", label: "Browser", hint: "System notification while TaPS is open in a tab" },
-  { key: "push", label: "Phone and desktop", hint: "Notifications from the TaPS apps" },
+  { key: "browser", label: "Browser", hint: "System notification while BMO is open in a tab" },
+  { key: "push", label: "Phone and desktop", hint: "Notifications from the BMO apps" },
 ];
 
 const MIDNIGHT = "24:00";

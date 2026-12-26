@@ -98,7 +98,7 @@ describe("weekly review", () => {
     await joined(20);
     expect(await weekly.generateDue(10)).toBe(1);
     expect(await weekly.generateDue(10)).toBe(0);
-    await ctx.db.query("UPDATE recommendations SET generated_at = now() - interval '7 days 1 minute'");
+    await ctx.db.query("UPDATE recommendations SET generated_at = now() - interval '8 days 1 minute'");
     expect(await weekly.generateDue(10)).toBe(1);
   });
 

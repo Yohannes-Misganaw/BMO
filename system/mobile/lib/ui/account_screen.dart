@@ -470,7 +470,7 @@ class _DataPanelState extends State<DataPanel> {
 
   Future<void> _export(String format) => _run((api) async {
     final response = await api.send('GET', '/api/data/export?format=$format');
-    final name = 'taps-tasks-${DateTime.now().toIso8601String().substring(0, 10)}.$format';
+    final name = 'bmo-tasks-${DateTime.now().toIso8601String().substring(0, 10)}.$format';
     final type = format == 'csv' ? 'text/csv' : 'application/json';
     if (Platform.isAndroid || Platform.isIOS) {
       final file = File(paths.join((await getTemporaryDirectory()).path, name));
@@ -559,7 +559,7 @@ class _DataPanelState extends State<DataPanel> {
     final created = List<String>.from(preview?['newCategories'] as List? ?? const []);
     return Panel(
       title: 'Tasks in and out',
-      description: 'Save every task to a file, or bring tasks in from a TaPS export or a CSV file.',
+      description: 'Save every task to a file, or bring tasks in from a BMO export or a CSV file.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

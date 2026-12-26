@@ -78,7 +78,7 @@ export function QuotasPanel() {
           <p className="text-ink-2">
             {data.hasUsage
               ? "Nobody is close to a limit right now."
-              : "No AI usage yet. Numbers appear here once people start using TaPS."}
+              : "No AI usage yet. Numbers appear here once people start using BMO."}
           </p>
         )}
         {data.users.length > 0 && (

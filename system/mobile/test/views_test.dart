@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taps/data/models.dart';
-import 'package:taps/data/views.dart';
-import 'package:taps/data/zoned.dart';
+import 'package:bmo/data/models.dart';
+import 'package:bmo/data/views.dart';
+import 'package:bmo/data/zoned.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 
 import 'fake_server.dart';

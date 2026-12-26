@@ -1,4 +1,4 @@
-# TaPS backend
+# BMO backend
 
 The HTTP API, the scheduled jobs and the only module that talks to PostgreSQL (14 or later). Node.js 22, Express 5 and
 TypeScript.

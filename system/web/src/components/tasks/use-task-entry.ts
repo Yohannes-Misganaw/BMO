@@ -76,7 +76,7 @@ export function useTaskEntry(onSaved: (message: string) => void) {
       steps: [],
       interpret: input,
     });
-    onSaved("Saved. TaPS fills in the details when AI is available again.");
+    onSaved("Saved. BMO fills in the details when AI is available again.");
   }
 
   async function save(draft: TaskDraft) {

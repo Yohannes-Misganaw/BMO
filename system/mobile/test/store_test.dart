@@ -2,10 +2,10 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taps/data/changes.dart';
-import 'package:taps/data/database.dart';
-import 'package:taps/data/models.dart';
-import 'package:taps/data/store.dart';
+import 'package:bmo/data/changes.dart';
+import 'package:bmo/data/database.dart';
+import 'package:bmo/data/models.dart';
+import 'package:bmo/data/store.dart';
 
 import 'fake_server.dart';
 

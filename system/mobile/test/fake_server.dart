@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:taps/data/api.dart';
-import 'package:taps/data/models.dart';
-import 'package:taps/data/reminders.dart';
-import 'package:taps/data/session.dart';
+import 'package:bmo/data/api.dart';
+import 'package:bmo/data/models.dart';
+import 'package:bmo/data/reminders.dart';
+import 'package:bmo/data/session.dart';
 
 final List<Json> categories = [
   {'id': 'c-academic', 'name': 'Academic', 'isDefault': true, 'taskCount': 0},
@@ -137,7 +137,7 @@ class FakeServer {
       'sessions': [
         {
           'id': 's1',
-          'deviceInfo': 'TaPS/0.1 (Linux)',
+          'deviceInfo': 'BMO/0.1 (Linux)',
           'ipAddress': '127.0.0.1',
           'lastActiveAt': '2026-12-24T08:00:00.000Z',
           'current': true,

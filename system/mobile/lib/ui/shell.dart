@@ -284,7 +284,7 @@ class SyncBar extends StatelessWidget {
         : store.hasTrouble
         ? 'Saving to your account is not working right now$waiting'
         : !store.isDurable
-        ? 'This device does not let TaPS store tasks. Keep the app open until your changes are sent.'
+        ? 'This device does not let BMO store tasks. Keep the app open until your changes are sent.'
         : null;
     if (text == null) return const SizedBox.shrink();
     return Centered(

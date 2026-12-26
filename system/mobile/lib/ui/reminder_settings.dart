@@ -10,7 +10,7 @@ import 'kit.dart';
 const _channelLabels = [
   ('inApp', 'In the app', 'Listed under the bell on Home'),
   ('push', 'On this device', 'Notifications from this app on your phone or computer'),
-  ('browser', 'Browser', 'While the TaPS website is open in a tab'),
+  ('browser', 'Browser', 'While the BMO website is open in a tab'),
 ];
 
 class ReminderSettingsPage extends StatelessWidget {
@@ -54,7 +54,7 @@ class ReminderRules {
   );
 }
 
-const blockedNotifications = 'Notifications for TaPS are blocked. Allow them in your device settings.';
+const blockedNotifications = 'Notifications for BMO are blocked. Allow them in your device settings.';
 const Status _badWindow = (text: 'The delivery window must start before it ends.', isError: true);
 
 class NotificationSettings extends StatefulWidget {
@@ -198,8 +198,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
       children: [
         Panel(
           title: 'Reminders',
-          description:
-              'TaPS reminds you about tasks due in the next two weeks, timed around their priority and effort.',
+          description: 'BMO reminds you about tasks due in the next two weeks, timed around their priority and effort.',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
