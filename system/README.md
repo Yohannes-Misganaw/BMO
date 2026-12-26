@@ -172,8 +172,9 @@ An import only creates tasks; it never changes existing ones, so importing the s
 Categories are matched by name and created when missing. Records that fail validation are skipped and reported with
 their position in the file. A file can hold up to 10,000 tasks.
 
-JSON files must be BMO exports (`{ "format": "bmo-export", "version": 1, "tasks": [...] }`). CSV files need a header
-row; only `title` is required and column order does not matter:
+JSON files must be BMO exports (`{ "format": "bmo-export", "version": 1, "tasks": [...] }`). Exports made before the
+app was renamed, marked `taps-export`, still work. CSV files need a header row; only `title` is required and column
+order does not matter:
 
 | Column | Value |
 | --- | --- |
