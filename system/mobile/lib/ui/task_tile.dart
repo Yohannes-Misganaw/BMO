@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../data/models.dart';
 import '../data/views.dart';
@@ -77,7 +78,7 @@ class TaskTile extends StatelessWidget {
           style: mono,
         ),
       if (recurrenceLabel(task.recurrence) case final repeat?)
-        Icon(Icons.repeat_rounded, size: 15, color: p.ink2, semanticLabel: 'Repeats: $repeat'),
+        Icon(HugeIcons.strokeRoundedRepeat, size: 15, color: p.ink2, semanticLabel: 'Repeats: $repeat'),
       if (task.aiPending)
         Text('AI details to follow', style: Theme.of(context).textTheme.labelMedium!.copyWith(color: p.good)),
     ];

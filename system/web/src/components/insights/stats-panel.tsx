@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheckBig, Hourglass, Repeat } from "lucide-react";
+import { CheckmarkCircle02Icon, HourglassIcon, RepeatIcon } from "@hugeicons/core-free-icons";
 import { Meter, Panel, Tile } from "@/components/ui";
 import { formatDue, formatLead } from "@/lib/format";
 import type { Stats, StatsPeriod } from "@/lib/types";
@@ -70,13 +70,13 @@ export function StatsPanels({ stats, savedAt, stale }: { stats: Stats; savedAt: 
         </p>
       )}
       <div className="grid gap-5 sm:grid-cols-3">
-        <Tile tone="emerald" icon={CircleCheckBig} label="Completed" value={totals.completed} detail={comparison(stats)}>
+        <Tile tone="emerald" icon={CheckmarkCircle02Icon} label="Completed" value={totals.completed} detail={comparison(stats)}>
           <CompletedShare stats={stats} />
         </Tile>
-        <Tile tone="magenta" icon={Repeat} label="Deferred" value={totals.deferred} detail="Moved to a later date">
+        <Tile tone="magenta" icon={RepeatIcon} label="Deferred" value={totals.deferred} detail="Moved to a later date">
           <DeferredShare stats={stats} />
         </Tile>
-        <Tile tone="cobalt" icon={Hourglass} label="Average lead time" value={formatLead(totals.averageLeadHours)} detail="From adding to finishing">
+        <Tile tone="cobalt" icon={HourglassIcon} label="Average lead time" value={formatLead(totals.averageLeadHours)} detail="From adding to finishing">
           <LeadLine />
         </Tile>
       </div>

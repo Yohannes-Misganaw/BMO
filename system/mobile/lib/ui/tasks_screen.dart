@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:intl/intl.dart';
 
 import '../data/models.dart';
@@ -128,12 +129,12 @@ class _TasksScreenState extends State<TasksScreen> {
             actions: [
               RoundButton(
                 tooltip: _isSearching ? 'Close search' : 'Search',
-                icon: _isSearching ? Icons.close_rounded : Icons.search_rounded,
+                icon: _isSearching ? HugeIcons.strokeRoundedCancel01 : HugeIcons.strokeRoundedSearch01,
                 onPressed: _toggleSearch,
               ),
               RoundButton(
                 tooltip: _filters.active == 0 ? 'Filter and sort' : 'Filter and sort, ${_filters.active} in use',
-                icon: Icons.tune_rounded,
+                icon: HugeIcons.strokeRoundedFilterHorizontal,
                 count: _filters.active,
                 countColor: Palette.of(context).good,
                 onPressed: _openFilters,
@@ -151,7 +152,7 @@ class _TasksScreenState extends State<TasksScreen> {
               decoration: const InputDecoration(
                 labelText: 'Search',
                 hintText: 'Words from a title, note or tag',
-                prefixIcon: Icon(Icons.search_rounded),
+                prefixIcon: Icon(HugeIcons.strokeRoundedSearch01),
               ),
             ),
             top: 4,
@@ -269,7 +270,7 @@ class _TasksScreenState extends State<TasksScreen> {
                             count: group.tasks.length,
                             color: isLate ? p.bad : null,
                             trailing: Icon(
-                              isOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                              isOpen ? HugeIcons.strokeRoundedArrowUp01 : HugeIcons.strokeRoundedArrowDown01,
                               color: p.ink2,
                             ),
                           ),
@@ -355,7 +356,11 @@ class _FilterSheetState extends State<FilterSheet> {
         ),
       ),
       if (value != null)
-        IconButton(tooltip: 'Clear: $label', onPressed: () => onChanged(null), icon: const Icon(Icons.close_rounded)),
+        IconButton(
+          tooltip: 'Clear: $label',
+          onPressed: () => onChanged(null),
+          icon: const Icon(HugeIcons.strokeRoundedCancel01),
+        ),
     ],
   );
 
@@ -368,6 +373,7 @@ class _FilterSheetState extends State<FilterSheet> {
     final fields = [
       DropdownButtonFormField<String?>(
         isExpanded: true,
+        icon: menuArrow,
         initialValue: category,
         decoration: const InputDecoration(labelText: 'Category'),
         items: [
@@ -378,6 +384,7 @@ class _FilterSheetState extends State<FilterSheet> {
       ),
       DropdownButtonFormField<String?>(
         isExpanded: true,
+        icon: menuArrow,
         initialValue: tag,
         decoration: const InputDecoration(labelText: 'Tag'),
         items: [
@@ -388,6 +395,7 @@ class _FilterSheetState extends State<FilterSheet> {
       ),
       DropdownButtonFormField<PriorityLevel?>(
         isExpanded: true,
+        icon: menuArrow,
         initialValue: _priority,
         decoration: const InputDecoration(labelText: 'Priority'),
         items: [
@@ -400,6 +408,7 @@ class _FilterSheetState extends State<FilterSheet> {
       _date('Due until', _to, (value) => setState(() => _to = value)),
       DropdownButtonFormField<TaskSort?>(
         isExpanded: true,
+        icon: menuArrow,
         initialValue: _sort,
         decoration: const InputDecoration(labelText: 'Sort by'),
         items: [

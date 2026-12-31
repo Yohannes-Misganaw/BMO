@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../data/draft.dart';
 import '../data/models.dart';
@@ -168,34 +169,34 @@ class _TaskFormState extends State<TaskForm> {
 
   int? get _minutes => int.tryParse(_estimate.text);
 
-  InputDecoration _decoration(
-    String label, {
-    bool isFilled = false,
-    String? note,
-    bool isLong = false,
-    bool isMenu = false,
-  }) {
+  InputDecoration _decoration(String label, {bool isFilled = false, String? note, bool isLong = false}) {
     if (widget.suggestion == null || !isFilled) {
       return InputDecoration(labelText: label, suffixText: note, alignLabelWithHint: isLong);
     }
-    final good = Palette.of(context).good;
     return InputDecoration(
       labelText: label,
       suffixText: note,
       alignLabelWithHint: isLong,
-      suffixIcon: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.auto_awesome_outlined, size: 18, color: good, semanticLabel: 'Filled in by BMO'),
-            if (isMenu) const Icon(Icons.arrow_drop_down),
-          ],
-        ),
-      ),
+      suffixIcon: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: _filledMark),
       suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
     );
   }
+
+  Widget get _filledMark => Icon(
+    HugeIcons.strokeRoundedSparkles,
+    size: 18,
+    color: Palette.of(context).good,
+    semanticLabel: 'Filled in by BMO',
+  );
+
+  Widget _menuIcon({bool isFilled = false}) => Padding(
+    padding: const EdgeInsets.only(right: 12),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [if (widget.suggestion != null && isFilled) _filledMark, menuArrow],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -245,7 +246,7 @@ class _TaskFormState extends State<TaskForm> {
                   description: suggestion.usedRules
                       ? 'Read with basic rules, without AI. Check the details.'
                       : 'Change anything before you save it.',
-                  leading: const SkyIcon(Icons.auto_awesome_outlined),
+                  leading: const SkyIcon(HugeIcons.strokeRoundedSparkles),
                 ),
                 children: [_FieldCard(fields: essentials)],
               ),
@@ -333,7 +334,7 @@ class _TaskFormState extends State<TaskForm> {
                       : _decoration('Due').copyWith(
                           hintText: 'Set a due date',
                           floatingLabelBehavior: FloatingLabelBehavior.always,
-                          suffixIcon: const Icon(Icons.event_rounded, size: 20),
+                          suffixIcon: const Icon(HugeIcons.strokeRoundedCalendar03, size: 20),
                         ),
                   child: _dueAt == null ? null : Text(formatDateTime(_dueAt!), style: monoStyle(15)),
                 ),
@@ -344,7 +345,7 @@ class _TaskFormState extends State<TaskForm> {
             IconButton(
               tooltip: 'Remove the due date',
               onPressed: () => setState(() => _dueAt = null),
-              icon: const Icon(Icons.close_rounded),
+              icon: const Icon(HugeIcons.strokeRoundedCancel01),
             ),
         ],
       ),
@@ -362,8 +363,9 @@ class _TaskFormState extends State<TaskForm> {
       ),
       DropdownButtonFormField<String>(
         isExpanded: true,
+        icon: _menuIcon(isFilled: _categoryId == initial.categoryId),
         initialValue: knownCategory ? _categoryId : null,
-        decoration: _decoration('Category', isFilled: _categoryId == initial.categoryId, isMenu: true),
+        decoration: _decoration('Category'),
         items: [
           if (widget.isNew) const DropdownMenuItem(value: autoCategory, child: Text('Let BMO choose')),
           for (final c in store.categories)
@@ -377,8 +379,9 @@ class _TaskFormState extends State<TaskForm> {
       ),
       DropdownButtonFormField<int>(
         isExpanded: true,
+        icon: _menuIcon(isFilled: _importance == initial.importance),
         initialValue: _importance,
-        decoration: _decoration('Importance', isFilled: _importance == initial.importance, isMenu: true),
+        decoration: _decoration('Importance'),
         items: [
           for (final (index, label) in importanceLabels.indexed) DropdownMenuItem(value: index + 1, child: Text(label)),
         ],
@@ -405,6 +408,7 @@ class _TaskFormState extends State<TaskForm> {
       ),
       DropdownButtonFormField<double?>(
         isExpanded: true,
+        icon: _menuIcon(),
         initialValue: _priority,
         decoration: _decoration('Priority'),
         items: [
@@ -420,6 +424,7 @@ class _TaskFormState extends State<TaskForm> {
       ),
       DropdownButtonFormField<String?>(
         isExpanded: true,
+        icon: _menuIcon(),
         initialValue: _unit,
         decoration: _decoration('Repeat'),
         items: [

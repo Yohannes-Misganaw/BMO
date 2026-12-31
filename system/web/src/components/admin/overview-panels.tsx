@@ -1,7 +1,8 @@
 "use client";
 
-import { Layers, RefreshCw, ShieldCheck, User, Users } from "lucide-react";
+import { Layers01Icon, ReloadIcon, SecurityCheckIcon, UserIcon, UserMultipleIcon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
+import { Icon, type IconShape } from "@/components/icon";
 import { DailyBars } from "@/components/insights/daily-bars";
 import { Badge, cardClass, Panel, smallButton, Tile, type TileTone } from "@/components/ui";
 import { type AdminOverview, type LoggedError, useAdminData } from "@/lib/admin";
@@ -112,12 +113,12 @@ export function OverviewPanels() {
   const today = aiUsage?.days.at(-1);
   const total = (pick: (day: { calls: number; cost: number; tokens: number }) => number) =>
     aiUsage?.days.reduce((sum, day) => sum + pick(day), 0) ?? 0;
-  const tiles: { tone: TileTone; icon: typeof User; label: string; value: number; detail: string; href?: string }[] = users
+  const tiles: { tone: TileTone; icon: IconShape; label: string; value: number; detail: string; href?: string }[] = users
     ? [
-        { tone: "emerald", icon: User, label: "Active today", value: users.activeToday, detail: "In the last 24 hours" },
-        { tone: "cobalt", icon: Users, label: "Active this week", value: users.activeThisWeek, detail: "In the last 7 days" },
-        { tone: "night", icon: Layers, label: "All accounts", value: users.total, detail: "See users", href: "/admin/users" },
-        { tone: "magenta", icon: ShieldCheck, label: "Suspended", value: users.suspended, detail: "Cannot sign in" },
+        { tone: "emerald", icon: UserIcon, label: "Active today", value: users.activeToday, detail: "In the last 24 hours" },
+        { tone: "cobalt", icon: UserMultipleIcon, label: "Active this week", value: users.activeThisWeek, detail: "In the last 7 days" },
+        { tone: "night", icon: Layers01Icon, label: "All accounts", value: users.total, detail: "See users", href: "/admin/users" },
+        { tone: "magenta", icon: SecurityCheckIcon, label: "Suspended", value: users.suspended, detail: "Cannot sign in" },
       ]
     : [];
 
@@ -172,7 +173,7 @@ export function OverviewPanels() {
             title="Services"
             actions={
               <button type="button" className={smallButton} onClick={reload}>
-                <RefreshCw size={15} aria-hidden />
+                <Icon icon={ReloadIcon} size={15} aria-hidden />
                 Refresh
               </button>
             }

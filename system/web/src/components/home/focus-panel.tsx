@@ -1,7 +1,8 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { ReloadIcon } from "@hugeicons/core-free-icons";
 import Link from "next/link";
+import { Icon } from "@/components/icon";
 import { TaskCheck } from "@/components/tasks/task-row";
 import { linkClass, Panel, smallButton } from "@/components/ui";
 import { formatDue, formatMinutes, formatShortDue, isOverdue } from "@/lib/format";
@@ -91,7 +92,7 @@ export function FocusPanel({
       className={className}
       actions={
         <button type="button" onClick={onRegenerate} disabled={generating || !online} className={smallButton}>
-          <RefreshCw size={15} aria-hidden />
+          <Icon icon={ReloadIcon} size={15} aria-hidden />
           {generating ? "Planning…" : "Plan again"}
         </button>
       }

@@ -1,7 +1,8 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "@/components/icon";
 import {
   Badge,
   type BadgeTone,
@@ -58,7 +59,7 @@ function UserDetail({ userId, onChanged, onClose }: { userId: string; onChanged:
 
   const closeButton = (
     <button type="button" aria-label="Close this account" className={smallIconButton} onClick={onClose}>
-      <X size={17} aria-hidden />
+      <Icon icon={Cancel01Icon} size={17} aria-hidden />
     </button>
   );
 

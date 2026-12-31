@@ -1,7 +1,8 @@
 "use client";
 
-import { Download, Upload as UploadIcon } from "lucide-react";
+import { Download01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
+import { Icon } from "@/components/icon";
 import { failure, Panel, primaryButton, secondaryButton, type Status, StatusLine, success } from "@/components/ui";
 import { api, apiBlob } from "@/lib/api";
 import { formatDue } from "@/lib/format";
@@ -93,15 +94,15 @@ export function DataPanel() {
     <Panel title="Your data" description="Take it with you, or bring tasks in from a BMO export or a CSV file">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={busy} className={secondaryButton} onClick={() => void download("json")}>
-          <Download size={16} aria-hidden />
+          <Icon icon={Download01Icon} size={16} aria-hidden />
           Export as JSON
         </button>
         <button type="button" disabled={busy} className={secondaryButton} onClick={() => void download("csv")}>
-          <Download size={16} aria-hidden />
+          <Icon icon={Download01Icon} size={16} aria-hidden />
           Export as CSV
         </button>
         <label className={`${secondaryButton} cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-cobalt`}>
-          <UploadIcon size={16} aria-hidden />
+          <Icon icon={Upload01Icon} size={16} aria-hidden />
           Import tasks
           <input
             type="file"

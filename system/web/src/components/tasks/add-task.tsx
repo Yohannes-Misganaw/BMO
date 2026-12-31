@@ -1,6 +1,6 @@
 "use client";
 
-import { Target } from "lucide-react";
+import { Target02Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import { Badge, cardClass, Panel, Tile } from "@/components/ui";
 import { priorityLevel } from "@/lib/format";
@@ -41,7 +41,7 @@ function ExpectedPriority({ suggestion, draft, now }: { suggestion: Suggestion; 
     <aside aria-label="Expected priority" className="flex min-w-0 flex-col gap-5">
       <Tile
         tone="night"
-        icon={Target}
+        icon={Target02Icon}
         label="Expected priority"
         value={score}
         detail={`${priorityLevel(score).label}${own === null ? ", out of 100" : ", set by you"}`}

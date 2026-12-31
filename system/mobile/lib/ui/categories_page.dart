@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../data/api.dart';
 import '../data/models.dart';
@@ -108,12 +109,12 @@ class _CategoriesPanelState extends State<CategoriesPanel> {
                   IconButton(
                     tooltip: 'Rename ${c.name}',
                     onPressed: locked ? null : () => _rename(c),
-                    icon: const Icon(Icons.edit_outlined),
+                    icon: const Icon(HugeIcons.strokeRoundedPencilEdit01),
                   ),
                   IconButton(
                     tooltip: 'Delete ${c.name}',
                     onPressed: locked ? null : () => _delete(c, uses[c.id] ?? 0),
-                    icon: const Icon(Icons.delete_outline_rounded),
+                    icon: const Icon(HugeIcons.strokeRoundedDelete02),
                   ),
                 ],
               ],
@@ -129,7 +130,7 @@ class _CategoriesPanelState extends State<CategoriesPanel> {
               suffixIcon: IconButton(
                 tooltip: 'Add category',
                 onPressed: locked ? null : _add,
-                icon: const Icon(Icons.add_rounded),
+                icon: const Icon(HugeIcons.strokeRoundedAdd01),
               ),
             ),
           ),

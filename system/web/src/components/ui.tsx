@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
+import { Icon, type IconShape } from "@/components/icon";
 
 const button =
   "inline-flex items-center justify-center gap-2 rounded-full border font-semibold disabled:cursor-not-allowed disabled:opacity-50";
@@ -140,7 +140,7 @@ export type TileTone = "emerald" | "magenta" | "cobalt" | "night";
 
 export function Tile({
   tone,
-  icon: Icon,
+  icon,
   label,
   value,
   detail,
@@ -148,7 +148,7 @@ export function Tile({
   children,
 }: {
   tone: TileTone;
-  icon: LucideIcon;
+  icon: IconShape;
   label: string;
   value: string | number;
   detail?: string;
@@ -160,7 +160,7 @@ export function Tile({
       <div className="flex min-w-0 flex-1 flex-col items-start gap-2.5 sm:flex-none">
         <p className="flex items-center gap-2.5 font-semibold">
           <span aria-hidden className="grid size-8.5 shrink-0 place-items-center rounded-[11px] border border-white/30 bg-white/18">
-            <Icon size={17} className={tone === "night" ? "text-lime" : undefined} />
+            <Icon icon={icon} size={17} aria-hidden className={tone === "night" ? "text-lime" : undefined} />
           </span>
           {href ? (
             <Link href={href} className="after:absolute after:inset-0 after:rounded-lg">

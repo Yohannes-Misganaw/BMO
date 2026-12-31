@@ -1,8 +1,9 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Search01Icon } from "@hugeicons/core-free-icons";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "@/components/icon";
 import { tasksHref, updateTasksUrl } from "@/lib/tasks-url";
 
 export function HeaderSearch() {
@@ -37,7 +38,7 @@ export function HeaderSearch() {
         setDraft("");
       }}
     >
-      <Search size={16} aria-hidden className="shrink-0" />
+      <Icon icon={Search01Icon} size={16} aria-hidden className="shrink-0" />
       <input
         ref={input}
         type="search"

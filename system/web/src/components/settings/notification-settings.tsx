@@ -1,7 +1,8 @@
 "use client";
 
-import { Pencil, RotateCcw } from "lucide-react";
+import { PencilEdit01Icon, UndoIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/icon";
 import {
   cardClass,
   DayWindow,
@@ -150,7 +151,7 @@ export function RemindersPanel({
       description="Sent when they help, never more than you allow"
       actions={
         <button type="button" disabled={busy} className={smallGhostButton} onClick={reset}>
-          <RotateCcw size={15} aria-hidden />
+          <Icon icon={UndoIcon} size={15} aria-hidden />
           Reset
         </button>
       }
@@ -309,7 +310,7 @@ function OverrideRow({
           aria-expanded={editing}
           aria-label={`Rules for ${category.name}`}
         >
-          <Pencil size={15} aria-hidden />
+          <Icon icon={PencilEdit01Icon} size={15} aria-hidden />
         </button>
       </div>
       {editing && (

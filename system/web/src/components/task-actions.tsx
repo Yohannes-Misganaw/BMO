@@ -1,7 +1,8 @@
 "use client";
 
-import { Undo2 } from "lucide-react";
+import { Undo03Icon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "@/components/icon";
 import { smallButton } from "@/components/ui";
 import { formatDue } from "@/lib/format";
 import { useLocalData } from "@/lib/local/context";
@@ -116,7 +117,7 @@ export function useTaskActions() {
             onClick={undoDelete}
             className={smallButton}
           >
-            <Undo2 size={16} aria-hidden />
+            <Icon icon={Undo03Icon} size={16} aria-hidden />
             Undo
           </button>
         </div>

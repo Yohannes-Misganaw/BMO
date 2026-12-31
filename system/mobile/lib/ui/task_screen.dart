@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart' hide Step;
+import 'package:hugeicons/hugeicons.dart';
 
 import '../data/api.dart';
 import '../data/changes.dart';
@@ -93,11 +94,11 @@ class _TaskScreenState extends State<TaskScreen> {
     final description = task.description ?? '';
     return SubPage(
       actions: [
-        RoundButton(tooltip: 'Duplicate', icon: Icons.copy_rounded, onPressed: () => _duplicate(task)),
-        RoundButton(tooltip: 'Edit', icon: Icons.edit_outlined, onPressed: () => _edit(task)),
+        RoundButton(tooltip: 'Duplicate', icon: HugeIcons.strokeRoundedCopy01, onPressed: () => _duplicate(task)),
+        RoundButton(tooltip: 'Edit', icon: HugeIcons.strokeRoundedPencilEdit01, onPressed: () => _edit(task)),
         RoundButton(
           tooltip: 'Delete',
-          icon: Icons.delete_outline_rounded,
+          icon: HugeIcons.strokeRoundedDelete02,
           color: p.bad,
           onPressed: () => _delete(task),
         ),
@@ -271,7 +272,7 @@ class _PriorityCard extends StatelessWidget {
               child: TextButton.icon(
                 onPressed: onRecheck,
                 style: TextButton.styleFrom(foregroundColor: _lime),
-                icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                icon: const Icon(HugeIcons.strokeRoundedSparkles, size: 18),
                 label: const Text('Ask AI again'),
               ),
             ),
@@ -347,7 +348,7 @@ class _TaskRemindersState extends State<TaskReminders> with LoadsWhenOnline {
             width: 42,
             height: 42,
             decoration: BoxDecoration(color: p.infoSoft, shape: BoxShape.circle),
-            child: Icon(Icons.notifications_none_rounded, size: 21, color: p.info),
+            child: Icon(HugeIcons.strokeRoundedNotification01, size: 21, color: p.info),
           ),
           Expanded(
             child: Column(
@@ -446,17 +447,17 @@ class _TaskStepsState extends State<TaskSteps> {
                   IconButton(
                     tooltip: 'Move “${step.title}” up',
                     onPressed: () => _moveUp(index),
-                    icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                    icon: const Icon(HugeIcons.strokeRoundedArrowUp02, size: 18),
                   ),
                 IconButton(
                   tooltip: 'Rename “${step.title}”',
                   onPressed: () => _rename(step),
-                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  icon: const Icon(HugeIcons.strokeRoundedPencilEdit01, size: 18),
                 ),
                 IconButton(
                   tooltip: 'Delete step “${step.title}”',
                   onPressed: () => store.edit([Edit.deleteStep(task.id, step.id)]),
-                  icon: const Icon(Icons.close_rounded, size: 18),
+                  icon: const Icon(HugeIcons.strokeRoundedCancel01, size: 18),
                 ),
               ],
             ),
@@ -472,7 +473,11 @@ class _TaskStepsState extends State<TaskSteps> {
                 decoration: InputDecoration(
                   labelText: 'Add a step',
                   counterText: '',
-                  suffixIcon: IconButton(tooltip: 'Add step', onPressed: _add, icon: const Icon(Icons.add_rounded)),
+                  suffixIcon: IconButton(
+                    tooltip: 'Add step',
+                    onPressed: _add,
+                    icon: const Icon(HugeIcons.strokeRoundedAdd01),
+                  ),
                 ),
               ),
             ),

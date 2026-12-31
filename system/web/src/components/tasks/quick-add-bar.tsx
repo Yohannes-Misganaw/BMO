@@ -1,4 +1,5 @@
-import { Sparkles } from "lucide-react";
+import { SparklesIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/components/icon";
 import { linkClass, primaryButton, secondaryButton } from "@/components/ui";
 import type { TaskEntry } from "./use-task-entry";
 
@@ -12,7 +13,7 @@ export function QuickAddBar({ entry }: { entry: TaskEntry }) {
           void entry.read(entry.text);
         }}
       >
-        <Sparkles size={17} aria-hidden className="shrink-0" />
+        <Icon icon={SparklesIcon} size={17} aria-hidden className="shrink-0" />
         <input
           aria-label="Describe a task"
           value={entry.text}

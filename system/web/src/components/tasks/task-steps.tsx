@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowUp, Pencil, Plus, X } from "lucide-react";
+import { Add01Icon, ArrowUp02Icon, Cancel01Icon, PencilEdit01Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
+import { Icon } from "@/components/icon";
 import { inputClass, smallIconButton } from "@/components/ui";
 import { newId } from "@/lib/ids";
 import { useLocalData } from "@/lib/local/context";
@@ -63,11 +64,11 @@ function Step({ task, step, index }: { task: Task; step: Subtask; index: number 
       )}
       {index > 0 && (
         <button type="button" onClick={moveUp} aria-label={`Move "${step.title}" up`} className={smallIconButton}>
-          <ArrowUp size={15} aria-hidden />
+          <Icon icon={ArrowUp02Icon} size={15} aria-hidden />
         </button>
       )}
       <button type="button" onClick={() => setDraft(step.title)} aria-label={`Rename "${step.title}"`} className={smallIconButton}>
-        <Pencil size={14} aria-hidden />
+        <Icon icon={PencilEdit01Icon} size={14} aria-hidden />
       </button>
       <button
         type="button"
@@ -75,7 +76,7 @@ function Step({ task, step, index }: { task: Task; step: Subtask; index: number 
         aria-label={`Delete step "${step.title}"`}
         className={smallIconButton}
       >
-        <X size={15} aria-hidden />
+        <Icon icon={Cancel01Icon} size={15} aria-hidden />
       </button>
     </li>
   );
@@ -125,7 +126,7 @@ export function TaskSteps({ task }: { task: Task }) {
             className={`${inputClass} flex-1`}
           />
           <button type="submit" aria-label="Add this step" disabled={!newStep.trim()} className={smallIconButton}>
-            <Plus size={18} aria-hidden />
+            <Icon icon={Add01Icon} size={18} aria-hidden />
           </button>
         </form>
       )}

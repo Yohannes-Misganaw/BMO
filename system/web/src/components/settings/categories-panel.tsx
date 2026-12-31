@@ -1,7 +1,8 @@
 "use client";
 
-import { Pencil, Trash2 } from "lucide-react";
+import { Delete02Icon, PencilEdit01Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
+import { Icon } from "@/components/icon";
 import { failure, LabeledInput, Panel, primaryButton, secondaryButton, smallIconButton, type Status, StatusLine, success } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useLocalData } from "@/lib/local/context";
@@ -101,7 +102,7 @@ export function CategoriesPanel() {
                       className={smallIconButton}
                       onClick={() => setRenaming({ id: c.id, name: c.name })}
                     >
-                      <Pencil size={15} aria-hidden />
+                      <Icon icon={PencilEdit01Icon} size={15} aria-hidden />
                     </button>
                     <button
                       type="button"
@@ -110,7 +111,7 @@ export function CategoriesPanel() {
                       className={smallIconButton}
                       onClick={() => setRemoving(c)}
                     >
-                      <Trash2 size={15} aria-hidden />
+                      <Icon icon={Delete02Icon} size={15} aria-hidden />
                     </button>
                   </span>
                 )}

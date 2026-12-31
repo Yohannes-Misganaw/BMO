@@ -1,8 +1,9 @@
 "use client";
 
-import { Clock } from "lucide-react";
+import { Clock01Icon } from "@hugeicons/core-free-icons";
 import Link from "next/link";
 import { useMemo } from "react";
+import { Icon } from "@/components/icon";
 import { StackedBars } from "@/components/logo";
 import { useNow, useTaskActions } from "@/components/task-actions";
 import { linkClass, primaryButton } from "@/components/ui";
@@ -55,7 +56,7 @@ function Welcome({ user, next, notes, review, now }: {
       {next && (
         <div className="flex flex-wrap items-center gap-2.5">
           <p className="flex min-h-10 min-w-0 items-center gap-2 rounded-[20px] bg-surface px-4 py-2 text-sm font-semibold">
-            <Clock size={16} aria-hidden className="shrink-0" />
+            <Icon icon={Clock01Icon} size={16} aria-hidden className="shrink-0" />
             <span className="min-w-0 break-words">
               {next.title}
               {next.dueAt && (

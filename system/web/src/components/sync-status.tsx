@@ -1,6 +1,7 @@
 "use client";
 
-import { CloudAlert, WifiOff } from "lucide-react";
+import { CloudAlertIcon, WifiOff01Icon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/components/icon";
 import { smallButton } from "@/components/ui";
 import { useLocalData } from "@/lib/local/context";
 
@@ -51,7 +52,7 @@ export function SyncNotices() {
     <section aria-label="Synchronization messages" className="space-y-2.5">
       {!durable && (
         <p role="alert" className={banner}>
-          <CloudAlert size={20} aria-hidden className="shrink-0" />
+          <Icon icon={CloudAlertIcon} size={20} aria-hidden className="shrink-0" />
           <span className="min-w-0 flex-1">
             This browser does not let BMO store tasks. Keep this page open until your changes show as saved.
           </span>
@@ -59,7 +60,7 @@ export function SyncNotices() {
       )}
       {!online && durable && (
         <p role="status" className={banner}>
-          <WifiOff size={20} aria-hidden className="shrink-0" />
+          <Icon icon={WifiOff01Icon} size={20} aria-hidden className="shrink-0" />
           <span className="min-w-0 flex-1">
             <strong className="font-semibold">You are offline.</strong> Keep working. Changes are kept on this device and sent when you are
             back.
@@ -68,7 +69,7 @@ export function SyncNotices() {
       )}
       {notices.map((notice) => (
         <div key={notice.id} role="status" className={banner}>
-          <CloudAlert size={20} aria-hidden className="shrink-0" />
+          <Icon icon={CloudAlertIcon} size={20} aria-hidden className="shrink-0" />
           <span className="min-w-0 flex-1 basis-60 break-words">{notice.text}</span>
           <button type="button" onClick={() => void dismiss(notice.id)} className={smallButton}>
             Got it

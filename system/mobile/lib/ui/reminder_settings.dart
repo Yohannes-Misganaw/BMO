@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../data/api.dart';
 import '../data/models.dart';
@@ -244,7 +245,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
                   contentPadding: EdgeInsets.zero,
                   title: Text(c.name),
                   subtitle: Text(_summary(_overrides[c.id])),
-                  trailing: const Icon(Icons.tune_rounded),
+                  trailing: const Icon(HugeIcons.strokeRoundedFilterHorizontal),
                   onTap: () => _customize(c),
                 ),
             ],

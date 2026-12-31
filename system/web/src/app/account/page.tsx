@@ -1,12 +1,13 @@
 "use client";
 
-import { LogOut } from "lucide-react";
+import { Logout01Icon } from "@hugeicons/core-free-icons";
 import { useRouter } from "next/navigation";
 import { DataPanel } from "@/components/account/data-panel";
 import { DeletePanel } from "@/components/account/delete-panel";
 import { ProfilePanel } from "@/components/account/profile-panel";
 import { SessionsPanel } from "@/components/account/sessions-panel";
 import { Avatar } from "@/components/avatar";
+import { Icon } from "@/components/icon";
 import { SignedInPage } from "@/components/signed-in-page";
 import { headingClass, secondaryButton } from "@/components/ui";
 import { useAuth } from "@/lib/auth-context";
@@ -28,7 +29,7 @@ function AccountBoard({ user }: { user: User }) {
           className={secondaryButton}
           onClick={() => void logout().then((done) => done && router.replace("/login"))}
         >
-          <LogOut size={16} aria-hidden />
+          <Icon icon={Logout01Icon} size={16} aria-hidden />
           Sign out
         </button>
       </div>

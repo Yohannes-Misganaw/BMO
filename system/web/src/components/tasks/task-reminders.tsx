@@ -1,7 +1,8 @@
 "use client";
 
-import { Bell } from "lucide-react";
+import { Notification01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/icon";
 import { api } from "@/lib/api";
 import { formatShortDue } from "@/lib/format";
 import type { ScheduledReminder } from "@/lib/types";
@@ -49,7 +50,7 @@ export function TaskReminders({ taskId, dueAt, planKey }: { taskId: string; dueA
   const [next, ...later] = reminders;
   return (
     <div className="flex gap-3 rounded-md bg-mist p-4 text-sm">
-      <Bell size={18} aria-hidden className="mt-0.5 shrink-0 text-cobalt-deep" />
+      <Icon icon={Notification01Icon} size={18} aria-hidden className="mt-0.5 shrink-0 text-cobalt-deep" />
       <div className="min-w-0">
         <p className="font-semibold text-cobalt-deep">
           Next reminder, {formatShortDue(next!.scheduledAt)}
