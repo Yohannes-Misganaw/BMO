@@ -1,8 +1,9 @@
 "use client";
 
-import { Monitor, Smartphone } from "lucide-react";
+import { ComputerIcon, SmartPhone01Icon } from "@hugeicons/core-free-icons";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/icon";
 import { Badge, cardClass, failure, Panel, smallButton, smallGhostButton, type Status, StatusLine, success } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -50,10 +51,10 @@ export function SessionsPanel() {
         <ul className="space-y-2.5">
           {sessions.map((session) => {
             const device = describeDevice(session.deviceInfo);
-            const Icon = /Android|iOS/.test(device) ? Smartphone : Monitor;
+            const icon = /Android|iOS/.test(device) ? SmartPhone01Icon : ComputerIcon;
             return (
               <li key={session.id} className={`flex items-center gap-3.5 ${cardClass}`}>
-                <Icon size={22} aria-hidden className="shrink-0" />
+                <Icon icon={icon} size={22} aria-hidden className="shrink-0" />
                 <div className="min-w-0 flex-1">
                   <h3 className="font-semibold break-words">{device}</h3>
                   <p className="text-sm break-words text-ink-2">

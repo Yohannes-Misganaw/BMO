@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../data/api.dart';
 import '../data/changes.dart';
@@ -152,7 +153,7 @@ class _AddScreenState extends State<AddScreen> {
               style: tallButton,
               icon: _busy
                   ? SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: p.ink2))
-                  : const Icon(Icons.auto_awesome_outlined, size: 19),
+                  : const Icon(HugeIcons.strokeRoundedSparkles, size: 19),
               label: Text(_busy ? 'Reading…' : 'Read my task'),
             ),
             Center(

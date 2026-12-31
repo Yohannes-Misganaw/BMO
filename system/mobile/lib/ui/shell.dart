@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../data/reminders.dart';
 import '../data/store.dart';
@@ -75,10 +76,10 @@ class Shell extends StatefulWidget {
 }
 
 enum _Place {
-  home('Home', Icons.home_outlined),
-  tasks('Tasks', Icons.checklist_rounded),
-  insights('Insights', Icons.bar_chart_rounded),
-  you('You', Icons.person_outline_rounded);
+  home('Home', HugeIcons.strokeRoundedHome09),
+  tasks('Tasks', HugeIcons.strokeRoundedCheckList),
+  insights('Insights', HugeIcons.strokeRoundedAnalytics01),
+  you('You', HugeIcons.strokeRoundedUser);
 
   const _Place(this.label, this.icon);
   final String label;
@@ -371,7 +372,7 @@ class AddButton extends StatelessWidget {
             radius: 32,
             padding: EdgeInsets.zero,
             onTap: onPressed,
-            child: const Icon(Icons.add_rounded, size: 30, color: Colors.white),
+            child: const Icon(HugeIcons.strokeRoundedAdd01, size: 30, color: Colors.white),
           ),
         ),
       ),

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../data/api.dart';
 import 'glow.dart';
 import 'theme.dart';
+
+const menuArrow = Icon(HugeIcons.strokeRoundedArrowDown01, size: 20);
 
 const contentWidth = 760.0;
 const pageEdge = 8.0;
@@ -300,7 +303,7 @@ class SubPage extends StatelessWidget {
                     leading ??
                         RoundButton(
                           tooltip: 'Back',
-                          icon: Icons.chevron_left_rounded,
+                          icon: HugeIcons.strokeRoundedArrowLeft01,
                           onPressed: () => Navigator.maybePop(context),
                         ),
                     const SizedBox(width: 12),
@@ -326,8 +329,11 @@ class CloseRoundButton extends StatelessWidget {
   const CloseRoundButton({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      RoundButton(tooltip: 'Close', icon: Icons.close_rounded, onPressed: () => Navigator.maybePop(context));
+  Widget build(BuildContext context) => RoundButton(
+    tooltip: 'Close',
+    icon: HugeIcons.strokeRoundedCancel01,
+    onPressed: () => Navigator.maybePop(context),
+  );
 }
 
 class RoundButton extends StatelessWidget {
@@ -607,13 +613,13 @@ class NumberStepper extends StatelessWidget {
         IconButton(
           tooltip: 'Fewer: $label',
           onPressed: value > min ? () => onChanged(value - 1) : null,
-          icon: const Icon(Icons.remove),
+          icon: const Icon(HugeIcons.strokeRoundedRemove01),
         ),
         Semantics(liveRegion: true, child: Text('$value', style: monoStyle(16))),
         IconButton(
           tooltip: 'More: $label',
           onPressed: value < max ? () => onChanged(value + 1) : null,
-          icon: const Icon(Icons.add),
+          icon: const Icon(HugeIcons.strokeRoundedAdd01),
         ),
       ],
     );

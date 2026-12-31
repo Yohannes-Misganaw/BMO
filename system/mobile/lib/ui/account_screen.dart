@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:path/path.dart' as paths;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -537,22 +538,6 @@ class _DataPanelState extends State<DataPanel> {
     });
   }
 
-  Widget _skippedList(List<Json> skipped) => skipped.isEmpty
-      ? const SizedBox.shrink()
-      : ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          initiallyExpanded: skipped.length <= 5,
-          title: Text('${plural(skipped.length, 'record')} cannot be imported'),
-          children: [
-            for (final s in skipped.take(100))
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text('Record ${s['record']}${s['title'] == null ? '' : ' (“${s['title']}”)'}: ${s['reason']}'),
-              ),
-            if (skipped.length > 100) Text('and ${skipped.length - 100} more'),
-          ],
-        );
-
   @override
   Widget build(BuildContext context) {
     final upload = _upload;
@@ -585,7 +570,7 @@ class _DataPanelState extends State<DataPanel> {
                 overflow: TextOverflow.ellipsis,
               ),
             if (total > 20) const Text('Showing the first 20.'),
-            _skippedList(objects(preview!['skipped'])),
+            if (objects(preview!['skipped']) case final skipped when skipped.isNotEmpty) _SkippedRecords(skipped),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -599,7 +584,7 @@ class _DataPanelState extends State<DataPanel> {
             ),
           ],
           StatusLine(_status),
-          _skippedList(_skipped),
+          if (_skipped.isNotEmpty) _SkippedRecords(_skipped),
         ],
       ),
     );
@@ -690,6 +675,38 @@ class _DeletePanelState extends State<DeletePanel> {
                 child: Text('Delete account…', style: TextStyle(color: danger)),
               ),
             ),
+    );
+  }
+}
+
+class _SkippedRecords extends StatefulWidget {
+  const _SkippedRecords(this.skipped);
+  final List<Json> skipped;
+
+  @override
+  State<_SkippedRecords> createState() => _SkippedRecordsState();
+}
+
+class _SkippedRecordsState extends State<_SkippedRecords> {
+  late bool _isOpen = widget.skipped.length <= 5;
+
+  @override
+  Widget build(BuildContext context) {
+    final skipped = widget.skipped;
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      initiallyExpanded: _isOpen,
+      onExpansionChanged: (isOpen) => setState(() => _isOpen = isOpen),
+      trailing: Icon(_isOpen ? HugeIcons.strokeRoundedArrowUp01 : HugeIcons.strokeRoundedArrowDown01),
+      title: Text('${plural(skipped.length, 'record')} cannot be imported'),
+      children: [
+        for (final s in skipped.take(100))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Record ${s['record']}${s['title'] == null ? '' : ' (“${s['title']}”)'}: ${s['reason']}'),
+          ),
+        if (skipped.length > 100) Text('and ${skipped.length - 100} more'),
+      ],
     );
   }
 }

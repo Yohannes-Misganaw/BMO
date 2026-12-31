@@ -1,7 +1,8 @@
 "use client";
 
-import { Copy, Sparkles, Trash2, X } from "lucide-react";
+import { Cancel01Icon, Copy01Icon, Delete02Icon, SparklesIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "@/components/icon";
 import { dangerIconButton, iconButton, Meter, Panel, primaryButton, secondaryButton, smallIconButton, suggestionButton } from "@/components/ui";
 import { formatDue, formatMinutes, IMPORTANCE_LABELS, isOverdue, priorityLevel, recurrenceLabel } from "@/lib/format";
 import { useLocalData } from "@/lib/local/context";
@@ -111,7 +112,7 @@ export function TaskDetails({
         description={facts.join(", ")}
         actions={
           <button type="button" aria-label="Close this task" className={smallIconButton} onClick={onClose}>
-            <X size={17} aria-hidden />
+            <Icon icon={Cancel01Icon} size={17} aria-hidden />
           </button>
         }
       >
@@ -165,7 +166,7 @@ export function TaskDetails({
                   className={suggestionButton}
                   onClick={() => setRecheck("Let BMO suggest a category and importance for this task?")}
                 >
-                  <Sparkles size={16} aria-hidden className="shrink-0" />
+                  <Icon icon={SparklesIcon} size={16} aria-hidden className="shrink-0" />
                   Ask AI to check category and priority
                 </button>
               )
@@ -179,7 +180,7 @@ export function TaskDetails({
               </button>
               <span className="ml-auto flex gap-2">
                 <button type="button" aria-label="Duplicate this task" title="Duplicate" className={iconButton} onClick={() => openForm("duplicate")}>
-                  <Copy size={18} aria-hidden />
+                  <Icon icon={Copy01Icon} size={18} aria-hidden />
                 </button>
                 <button
                   type="button"
@@ -188,7 +189,7 @@ export function TaskDetails({
                   className={dangerIconButton}
                   onClick={(event) => onDelete(task, event.detail === 0)}
                 >
-                  <Trash2 size={18} aria-hidden />
+                  <Icon icon={Delete02Icon} size={18} aria-hidden />
                 </button>
               </span>
             </div>

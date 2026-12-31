@@ -1,8 +1,9 @@
 "use client";
 
-import { Bell } from "lucide-react";
+import { Notification01Icon } from "@hugeicons/core-free-icons";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "@/components/icon";
 import { cardClass, iconButton, LabeledInput, linkClass, primaryButton, smallButton, smallGhostButton } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { formatShortDue, fromLocalInputValue, toLocalInputValue } from "@/lib/format";
@@ -292,7 +293,7 @@ export function NotificationBell() {
         aria-label={unread ? `Reminders, ${unread} unread` : "Reminders"}
         className={`relative ${iconButton}`}
       >
-        <Bell size={18} aria-hidden />
+        <Icon icon={Notification01Icon} size={18} aria-hidden />
         {unread > 0 && (
           <span className="absolute -top-0.75 -right-0.75 grid h-4.75 min-w-4.75 place-items-center rounded-full bg-red-deep px-1 text-xs font-semibold text-white">
             {unread > 9 ? "9+" : unread}

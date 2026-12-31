@@ -1,18 +1,19 @@
 "use client";
 
-import { Cpu, LayoutGrid, LogOut, ScrollText, Users } from "lucide-react";
+import { CpuIcon, DashboardSquare01Icon, Logout01Icon, ScrollIcon, UserMultipleIcon } from "@hugeicons/core-free-icons";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/icon";
 import { Logo } from "@/components/logo";
 import { Glow, headingClass, smallButton } from "@/components/ui";
 import { adminLogout, adminToken, onAdminSignedOut } from "@/lib/admin";
 
 const SECTIONS = [
-  { href: "/admin", label: "Overview", icon: LayoutGrid },
-  { href: "/admin/users", label: "Users", icon: Users },
-  { href: "/admin/quotas", label: "AI quotas", icon: Cpu },
-  { href: "/admin/log", label: "Activity log", icon: ScrollText },
+  { href: "/admin", label: "Overview", icon: DashboardSquare01Icon },
+  { href: "/admin/users", label: "Users", icon: UserMultipleIcon },
+  { href: "/admin/quotas", label: "AI quotas", icon: CpuIcon },
+  { href: "/admin/log", label: "Activity log", icon: ScrollIcon },
 ];
 
 export function AdminPage({ title, children }: { title: string; children: React.ReactNode }) {
@@ -59,20 +60,20 @@ export function AdminPage({ title, children }: { title: string; children: React.
           </span>
         </p>
         <nav aria-label="Administration" className="flex flex-wrap gap-1 lg:flex-1 lg:flex-col lg:flex-nowrap">
-          {SECTIONS.map(({ href, label, icon: Icon }) => (
+          {SECTIONS.map(({ href, label, icon }) => (
             <Link
               key={href}
               href={href}
               aria-current={pathname === href ? "page" : undefined}
               className={`${item} ${pathname === href ? "bg-ink text-white" : "text-ink-2 hover:bg-fill"}`}
             >
-              <Icon size={18} aria-hidden />
+              <Icon icon={icon} size={18} aria-hidden />
               {label}
             </Link>
           ))}
         </nav>
         <button type="button" onClick={() => void adminLogout()} className={`${item} self-start text-ink-2 hover:bg-fill lg:self-stretch`}>
-          <LogOut size={18} aria-hidden />
+          <Icon icon={Logout01Icon} size={18} aria-hidden />
           Sign out
         </button>
       </header>

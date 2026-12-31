@@ -1,4 +1,4 @@
-import { CircleCheckBig, ClockAlert, Layers } from "lucide-react";
+import { CheckmarkCircle02Icon, ClockAlertIcon, Layers01Icon } from "@hugeicons/core-free-icons";
 import { Tile } from "@/components/ui";
 import type { DayCount } from "@/lib/home";
 import { pastDay } from "@/lib/home";
@@ -98,7 +98,7 @@ export function HomeTiles({
     <div className="grid gap-5 sm:grid-cols-3 lg:col-span-7">
       <Tile
         tone="emerald"
-        icon={CircleCheckBig}
+        icon={CheckmarkCircle02Icon}
         label="Done today"
         value={counts.completedToday}
         detail={change === 0 ? "Same as yesterday" : `${Math.abs(change)} ${change > 0 ? "more" : "fewer"} than yesterday`}
@@ -108,7 +108,7 @@ export function HomeTiles({
       </Tile>
       <Tile
         tone="magenta"
-        icon={ClockAlert}
+        icon={ClockAlertIcon}
         label="Overdue"
         value={counts.overdue}
         detail={oldest === null ? "Nothing is late" : `Oldest from ${pastDay(oldest, now, timezone)}`}
@@ -118,7 +118,7 @@ export function HomeTiles({
       </Tile>
       <Tile
         tone="cobalt"
-        icon={Layers}
+        icon={Layers01Icon}
         label="Still open"
         value={counts.pending}
         detail={counts.dueToday ? `${counts.dueToday} due later today` : "Nothing more due today"}

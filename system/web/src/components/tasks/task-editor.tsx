@@ -1,7 +1,8 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { SparklesIcon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
+import { Icon } from "@/components/icon";
 import { ghostButton, inputClass, labelClass, primaryButton } from "@/components/ui";
 import { fromLocalInputValue, IMPORTANCE_LABELS, priorityLevel, toLocalInputValue } from "@/lib/format";
 import { AUTO_CATEGORY, type TaskDraft } from "@/lib/local/draft";
@@ -28,7 +29,7 @@ function FieldLabel({ ai, children }: { ai: boolean; children: React.ReactNode }
   return (
     <span className={`flex items-center gap-1.5 ${labelClass}`}>
       {children}
-      {ai && <Sparkles size={14} role="img" aria-label="filled in by BMO" className="text-emerald-deep" />}
+      {ai && <Icon icon={SparklesIcon} size={14} role="img" aria-label="filled in by BMO" className="text-emerald-deep" />}
     </span>
   );
 }
@@ -278,7 +279,7 @@ export function TaskEditor({
       <div className="flex flex-wrap items-center justify-end gap-2">
         {suggestion && (
           <p className="mr-auto flex items-center gap-2 text-sm text-ink-2">
-            <Sparkles size={16} aria-hidden className="text-emerald-deep" />
+            <Icon icon={SparklesIcon} size={16} aria-hidden className="text-emerald-deep" />
             Filled in for you
           </p>
         )}

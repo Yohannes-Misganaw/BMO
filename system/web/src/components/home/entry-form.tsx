@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowUp } from "lucide-react";
+import { ArrowUp02Icon } from "@hugeicons/core-free-icons";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { Icon } from "@/components/icon";
 import { largeButton, solidIconButton, suggestionButton } from "@/components/ui";
 import { handOverEntry } from "@/lib/entry";
 import { tasksHref } from "@/lib/tasks-url";
@@ -64,7 +65,7 @@ export function EntryForm({ userId, first = false }: { userId: string; first?: b
           </button>
         ) : (
           <button type="submit" aria-label="Add" disabled={!text.trim()} className={solidIconButton}>
-            <ArrowUp size={18} aria-hidden />
+            <Icon icon={ArrowUp02Icon} size={18} aria-hidden />
           </button>
         )}
       </form>

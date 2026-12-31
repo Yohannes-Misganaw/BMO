@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../data/api.dart';
 import '../data/models.dart';
@@ -243,7 +244,7 @@ class _ReminderCardState extends State<ReminderCard> {
                 IconButton(
                   tooltip: 'Dismiss',
                   onPressed: locked ? null : () => _run(() => RemindersScope.of(context).dismiss(item)),
-                  icon: const Icon(Icons.close_rounded, size: 18),
+                  icon: const Icon(HugeIcons.strokeRoundedCancel01, size: 18),
                   style: IconButton.styleFrom(
                     fixedSize: const Size.square(38),
                     minimumSize: const Size.square(38),

@@ -1,8 +1,9 @@
 "use client";
 
-import { Upload } from "lucide-react";
+import { Upload01Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import { Avatar } from "@/components/avatar";
+import { Icon } from "@/components/icon";
 import {
   DayWindow,
   failure,
@@ -109,7 +110,7 @@ export function ProfilePanel({ user }: { user: User }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <label className={`${smallButton} cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-cobalt`}>
-            <Upload size={15} aria-hidden />
+            <Icon icon={Upload01Icon} size={15} aria-hidden />
             {user.avatarUpdatedAt ? "Change photo" : "Upload a photo"}
             <input
               type="file"

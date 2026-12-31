@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../data/api.dart';
 import '../data/models.dart';
@@ -50,7 +51,7 @@ class _AuthPage extends StatelessWidget {
                               if (canGoBack)
                                 RoundButton(
                                   tooltip: 'Back',
-                                  icon: Icons.chevron_left_rounded,
+                                  icon: HugeIcons.strokeRoundedArrowLeft01,
                                   onPressed: () => Navigator.maybePop(context),
                                 )
                               else

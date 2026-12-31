@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import 'theme.dart';
 
@@ -235,7 +236,7 @@ class SkyPill extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 6,
       children: [
-        const Icon(Icons.auto_awesome_outlined, size: 14, color: Colors.white),
+        const Icon(HugeIcons.strokeRoundedSparkles, size: 14, color: Colors.white),
         Flexible(
           child: Text(label, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: Colors.white)),
         ),

@@ -163,6 +163,7 @@ class _PlanSettingsState extends State<PlanSettings> {
             children: [
               DropdownButtonFormField<int>(
                 isExpanded: true,
+                icon: menuArrow,
                 initialValue: prefs['weeklyReviewDay'] as int,
                 decoration: const InputDecoration(labelText: 'Day'),
                 items: [

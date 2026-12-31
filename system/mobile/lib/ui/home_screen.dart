@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../data/api.dart';
 import '../data/models.dart';
@@ -190,7 +191,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   IconButton(
                     tooltip: _planning ? 'Planning…' : 'Plan again',
                     onPressed: _planning || !store.online || store.pending > 0 ? null : _replan,
-                    icon: const Icon(Icons.refresh_rounded, size: 21),
+                    icon: const Icon(HugeIcons.strokeRoundedReload, size: 21),
                   ),
                 ],
               ),
@@ -289,7 +290,7 @@ class _Header extends StatelessWidget {
           const SizedBox(width: 8),
           RoundButton(
             tooltip: unread == 0 ? 'Reminders' : 'Reminders, $unread unread',
-            icon: Icons.notifications_none_rounded,
+            icon: HugeIcons.strokeRoundedNotification01,
             count: unread,
             countColor: Palette.of(context).violet,
             onPressed: () => openPage(context, const RemindersScreen()),
@@ -365,7 +366,7 @@ class _Hero extends StatelessWidget {
         IconButton(
           tooltip: 'Mark “${task.title}” as done',
           onPressed: () => toggleTask(context, task),
-          icon: const Icon(Icons.check_rounded, size: 22),
+          icon: const Icon(HugeIcons.strokeRoundedTick02, size: 22),
           style: IconButton.styleFrom(
             fixedSize: const Size.square(52),
             foregroundColor: Colors.white,
@@ -470,7 +471,7 @@ class _ReviewNote extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
       children: [
-        const SkyIcon(Icons.auto_awesome_outlined),
+        const SkyIcon(HugeIcons.strokeRoundedSparkles),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

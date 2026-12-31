@@ -88,6 +88,9 @@ void main() {
   }
 
   Finder field(String label) => find.widgetWithText(TextField, label);
+  Finder menu(String label) =>
+      find.ancestor(of: find.text(label), matching: find.byWidgetPredicate((w) => w is DropdownButtonFormField));
+  final filledMark = find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == 'Filled in by BMO');
   Finder page(String label) =>
       find.descendant(of: find.byKey(const ValueKey('pages')), matching: find.byTooltip(label));
   final signIn = find.widgetWithText(FilledButton, 'Sign in');
@@ -178,6 +181,20 @@ void main() {
     expect(find.text('Expected priority: medium'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Expected priority: medium, 40 of 100. No due date')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Filled in by BMO')), findsWidgets);
+    for (final label in ['Title', 'Length in minutes']) {
+      expect(
+        find.descendant(of: field(label), matching: filledMark),
+        findsOneWidget,
+        reason: label,
+      );
+    }
+    for (final label in ['Category', 'Importance']) {
+      expect(
+        find.descendant(of: menu(label), matching: filledMark),
+        findsOneWidget,
+        reason: label,
+      );
+    }
     expect(field('Tags, separated by commas'), findsNothing);
     await tap(tester, find.text('More fields'));
     await tap(tester, field('Tags, separated by commas'));

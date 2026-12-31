@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../data/api.dart';
 import '../data/models.dart';
@@ -100,19 +101,19 @@ class _YouScreenState extends State<YouScreen> with LoadsWhenOnline {
         ],
         _Links(
           links: [
-            (Icons.notifications_none_rounded, 'Reminder rules', const ReminderSettingsPage()),
-            (Icons.event_repeat_rounded, 'Daily plan and weekly review', const PlanSettingsPage()),
-            (Icons.sell_outlined, 'Categories', const CategoriesPage()),
-            (Icons.schedule_rounded, 'Working hours and time zone', const ProfilePage()),
-            (Icons.devices_rounded, 'Signed-in devices', const DevicesPage()),
-            (Icons.download_rounded, 'Your data and account', const DataPage()),
+            (HugeIcons.strokeRoundedNotification01, 'Reminder rules', const ReminderSettingsPage()),
+            (HugeIcons.strokeRoundedCalendar03, 'Daily plan and weekly review', const PlanSettingsPage()),
+            (HugeIcons.strokeRoundedTag01, 'Categories', const CategoriesPage()),
+            (HugeIcons.strokeRoundedClock01, 'Working hours and time zone', const ProfilePage()),
+            (HugeIcons.strokeRoundedLaptopPhoneSync, 'Signed-in devices', const DevicesPage()),
+            (HugeIcons.strokeRoundedDownload01, 'Your data and account', const DataPage()),
           ],
           onOpen: _open,
         ),
         OutlinedButton.icon(
           onPressed: _leaving ? null : _signOut,
           style: OutlinedButton.styleFrom(side: BorderSide.none, minimumSize: const Size(0, 56)),
-          icon: const Icon(Icons.logout_rounded, size: 18),
+          icon: const Icon(HugeIcons.strokeRoundedLogout01, size: 18),
           label: Text(_leaving ? 'Signing out…' : 'Sign out'),
         ),
       ],
@@ -155,7 +156,7 @@ class _Person extends StatelessWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(color: p.surface, shape: BoxShape.circle),
-                  child: const Icon(Icons.edit_outlined, size: 20),
+                  child: const Icon(HugeIcons.strokeRoundedPencilEdit01, size: 20),
                 ),
               ],
             ),
@@ -253,7 +254,7 @@ class _Links extends StatelessWidget {
               child: Icon(icon, size: 19),
             ),
             title: Text(label),
-            trailing: Icon(Icons.chevron_right_rounded, size: 21, color: Palette.of(context).ink2),
+            trailing: Icon(HugeIcons.strokeRoundedArrowRight01, size: 21, color: Palette.of(context).ink2),
             onTap: () => onOpen(page),
           ),
         ),
